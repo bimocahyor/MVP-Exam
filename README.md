@@ -4,7 +4,7 @@ ExamGuard menyediakan portal Admin dan Peserta. Admin dapat mengelola mahasiswa,
 
 ## Hosting gratis
 
-Deployment sasaran adalah **Cloudflare Workers Free + SQLite-backed Durable Objects**. Database Durable Objects bersifat persisten dan tidak bergantung pada filesystem sementara. Kuota SQLite Free adalah 5 GB total per akun; sasaran 2 GB berada di bawah kuota itu. Kuota harian utama: 100.000 request Durable Object, 5 juta baris SQL dibaca, dan 100.000 baris SQL ditulis. Kuota bukan tanpa batas; operasi dapat ditolak ketika batas gratis terlampaui.
+Deployment sasaran adalah **Cloudflare Workers Free + SQLite-backed Durable Objects**. Database Durable Objects bersifat persisten dan tidak bergantung pada filesystem sementara. Kuota SQLite Free adalah 5 GB total per akun; sasaran 2 GB berada di bawah kuota itu. Kuota harian utama: 100.000 request Worker per akun, 5 juta baris SQL dibaca, dan 100.000 baris SQL ditulis untuk SQLite Durable Objects. Kuota bukan tanpa batas; operasi dapat ditolak ketika batas gratis terlampaui.
 
 Dokumentasi resmi:
 - https://developers.cloudflare.com/durable-objects/platform/pricing/
@@ -25,7 +25,7 @@ Akun admin dibuat saat database pertama kali diinisialisasi. Pastikan ketiga Git
 1. Masuk/buat akun di https://dash.cloudflare.com/.
 2. Tetap gunakan paket Workers **Free**. Jangan mengaktifkan paket berbayar.
 3. Catat Account ID dari halaman Overview akun Cloudflare.
-4. Buat API Token khusus deployment dari Account API Tokens. Berikan izin **Workers Admin** untuk akun tersebut. Jangan menggunakan Global API Key.
+4. Buat Account API Token khusus deployment. Pada izin Cloudflare, pilih **Workers → Admin** pada cakupan produk/account (bukan hanya Editor atau akses ke satu Worker tertentu, karena Worker baru perlu dibuat). Jangan menggunakan Global API Key. Token hanya disimpan sebagai GitHub Secret.
 
 ### 2. Simpan tiga GitHub Actions Secrets
 
@@ -69,7 +69,7 @@ Ganti subdomain dengan URL aktual yang dicetak workflow. Setelah API dan login a
 
 ## Kapasitas, cadangan, dan pengawasan
 
-- Cloudflare Free menyediakan hingga 5 GB penyimpanan SQLite Durable Objects per akun. Batas ini mencukupi target penggunaan 2 GB, tetapi kuota akun dapat dipakai bersama oleh produk lain.
+- Cloudflare Free menyediakan hingga 5 GB penyimpanan SQLite Durable Objects per akun. Batas ini mencukupi target penggunaan 2 GB, tetapi kuota akun dapat dipakai bersama oleh produk lain. Request API tetap mengikuti batas 100.000 per hari; file static yang disajikan dari assets tidak termasuk hitungan request Worker ketika memenuhi ketentuan Cloudflare.
 - Pantau pemakaian request, durasi komputasi, baris SQL, dan ukuran storage dari dashboard Cloudflare.
 - Ekspor hasil ujian secara berkala dan simpan backup di tempat terpisah. Batas gratis bukan pengganti prosedur backup.
 - Heartbeat, fullscreen, dan perubahan visibilitas halaman adalah indikator yang dapat dicatat, bukan bukti pasti kecurangan atau penguncian perangkat.
