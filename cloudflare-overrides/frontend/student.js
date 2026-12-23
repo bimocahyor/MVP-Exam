@@ -3,7 +3,7 @@
 const API=String(window.EXAMGUARD_CONFIG?.API_BASE_URL||'').replace(/\/$/,'');
 const TOKEN_KEY='examguard_guest_token_v1',ROOM_KEY='examguard_guest_room_v1';
 const $=id=>document.getElementById(id);
-const state={token:sessionStorage.getItem(TOKEN_KEY)||'',roomCode:sessionStorage.getItem(ROOM_KEY)||'',room:null,fields:[],user:null,exam:null,session:null,answers:{},index:0,timer:null,heartbeat:null,saveTimers:{},pendingSaves:[],violationBusy:false,lastViolation:0,ending:false,finishPending:false};
+const state={token:sessionStorage.getItem(TOKEN_KEY)||'',roomCode:sessionStorage.getItem(ROOM_KEY)||'',room:null,fields:[],user:null,exam:null,session:null,answers:{},flags:new Set(),index:0,timer:null,heartbeat:null,saveTimers:{},pendingSaves:[],violationBusy:false,lastViolation:0,violationOverlayOpen:false,attentionPending:false,warningMessage:'',ending:false,finishPending:false,result:null};
 $('year').textContent=new Date().getFullYear();
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(m){$('toast').textContent=m;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),3300);}
@@ -15,7 +15,7 @@ async function api(path,options={}){
  if(!response.ok){if(response.status===401&&state.token){state.token='';sessionStorage.removeItem(TOKEN_KEY);}throw new Error(data.error||'Permintaan gagal ('+response.status+')');}
  return data;
 }
-function showView(id){['loginView','examView','resultView'].forEach(x=>$(x).classList.toggle('hidden',x!==id));}
+function showView(id){['loginView','readyView','resumeView','examView','resultView'].forEach(x=>$(x).classList.toggle('hidden',x!==id));}
 function setConnection(t,ok=false){$('connectionState').textContent=t;$('connectionState').style.color=ok?'#8ad7b9':'#b9c8d9';}
 async function checkHealth(){
  try{await api('/api/health',{headers:{}});setConnection('● Server terhubung',true);}
@@ -55,30 +55,65 @@ function requestFullscreen(){
 $('identityForm').addEventListener('submit',async e=>{
  e.preventDefault();if(!state.room)return;
  $('continueButton').disabled=true;$('continueButton').textContent='Menyimpan identitas…';$('identityFeedback').textContent='';
- const fullscreenPromise=requestFullscreen();
  const identity={};
  state.fields.forEach(f=>{const el=$('identity_'+f.key);identity[f.key]=el?el.value.trim():'';});
  try{
   const registered=await api('/api/public/rooms/'+encodeURIComponent(state.roomCode)+'/register',{method:'POST',headers:{},body:JSON.stringify({identity})});
   state.token=registered.token;state.user=registered.user;sessionStorage.setItem(TOKEN_KEY,state.token);
-  const ok=await fullscreenPromise;
-  await startRoom(state.roomCode);
-  if(!ok)toast('Browser tidak mengizinkan fullscreen. Aktivitas halaman tetap dicatat oleh sistem.');
+  showReadyScreen();
  }catch(err){$('identityFeedback').textContent=err.message;try{if(document.fullscreenElement)await document.exitFullscreen();}catch{}}
  finally{$('continueButton').disabled=false;$('continueButton').textContent='Simpan identitas & mulai ujian →';}
 });
+function showReadyScreen(){
+ if(!state.room)return;
+ $('readyExamTitle').textContent=state.room.title;
+ $('readyExamSubject').textContent=state.room.examTitle+' · Room '+state.room.roomCode;
+ $('readyQuestionCount').textContent=state.room.questionCount||'—';
+ $('readyDuration').textContent=(state.room.durationMinutes||0)+' menit';
+ $('readyViolations').textContent=(state.room.maxViolations||3)+' kali';
+ $('readyRandomization').textContent=state.room.randomizeQuestions?'Diacak untuk setiap peserta':'Sesuai urutan dosen';
+ $('readySanctionText').textContent=state.room.penaltyMode==='deduct'
+  ?'Jika batas pelanggaran habis, sesi ujian dihentikan dan '+(state.room.penaltyPoints||0)+' poin akan dikurangi dari nilai.'
+  :'Jika batas pelanggaran habis, sesi akan dihentikan atau ditangguhkan selama '+(state.room.blockMinutes||60)+' menit sesuai aturan ujian.';
+ $('readyAcknowledgement').checked=false;$('startExamButton').disabled=true;$('readyFeedback').textContent='';
+ showView('readyView');
+}
+$('readyAcknowledgement').addEventListener('change',()=>{$('startExamButton').disabled=!$('readyAcknowledgement').checked;});
+$('startExamButton').addEventListener('click',async()=>{
+ if(!$('readyAcknowledgement').checked)return;
+ $('startExamButton').disabled=true;$('startExamButton').textContent='Menyiapkan ujian…';
+ try{
+  const ok=await requestFullscreen();
+  if(!ok&&document.fullscreenEnabled){$('readyFeedback').textContent='Browser belum mengizinkan fullscreen. Izinkan mode layar penuh, lalu tekan mulai kembali.';return;}
+  await startRoom(state.roomCode);
+ }catch(e){$('readyFeedback').textContent=e.message;}
+ finally{$('startExamButton').disabled=!$('readyAcknowledgement').checked;$('startExamButton').textContent='Mulai mengerjakan →';}
+});
 async function startRoom(code){
  const d=await api('/api/rooms/'+encodeURIComponent(code)+'/start',{method:'POST',body:JSON.stringify({})});
- state.exam=d.exam;state.session=d.session;state.answers=d.answers||{};state.index=0;state.ending=false;
+ state.exam=d.exam;state.session=d.session;state.answers=d.answers||{};state.flags=new Set(d.flags||[]);state.index=0;state.ending=false;state.violationOverlayOpen=false;
  $('examTitle').textContent=state.exam.title;$('examSub').textContent=state.user.name+' · '+(state.user.studentCode||'Peserta')+' · Room '+state.session.roomCode;
  $('participantShortName').textContent=state.user.name;
- updateStrike();renderQuestion();startTimer();startHeartbeat();showView('examView');
+ updateStrike();renderQuestion();startTimer();startHeartbeat();
+ if(d.resumed){state.violationOverlayOpen=true;$('resumeMessage').textContent='Sesi sebelumnya masih aktif. Silakan aktifkan fullscreen kembali untuk melanjutkan. Waktu ujian tetap berjalan.';showView('resumeView');}
+ else showView('examView');
 }
+$('resumeExamButton').addEventListener('click',async()=>{
+ $('resumeExamButton').disabled=true;$('resumeFeedback').textContent='';
+ try{
+  const ok=await requestFullscreen();
+  if(!ok&&document.fullscreenEnabled){$('resumeFeedback').textContent='Fullscreen belum aktif. Izinkan mode layar penuh, lalu tekan tombol lanjut kembali.';return;}
+  state.violationOverlayOpen=false;state.attentionPending=false;showView('examView');renderQuestion();
+ }catch(e){$('resumeFeedback').textContent=e.message;}
+ finally{$('resumeExamButton').disabled=false;}
+});
+
 function isEssay(q){return q.type==='essay_short'||q.type==='essay_long';}
 function isAnswered(q){const value=state.answers[q.id];return isEssay(q)?String(value||'').trim().length>0:value!==undefined&&value!==null;}
 function countAnswered(){return state.exam.questions.filter(isAnswered).length;}
 function renderQuestion(){
  const q=state.exam.questions[state.index];if(!q)return;
+ $('markDoubt').textContent=state.flags.has(q.id)?'⚑ Hapus ragu-ragu':'⚑ Ragu-ragu';$('markDoubt').classList.toggle('is-marked',state.flags.has(q.id));
  $('questionCount').textContent='SOAL '+(state.index+1)+' / '+state.exam.questions.length;
  $('questionType').textContent=({mcq_auto:'PILIHAN GANDA · OTOMATIS',mcq_manual:'PILIHAN GANDA · DINILAI DOSEN',mcq:'PILIHAN GANDA',essay_short:'ESAI PENDEK',essay_long:'ESAI PANJANG'})[q.type]||'PERTANYAAN';
  $('questionText').textContent=q.text;$('progressBar').style.width=((state.index+1)/state.exam.questions.length*100)+'%';
@@ -102,15 +137,23 @@ function renderQuestion(){
  updateAnswered();renderQuestionIndex();
 }
 function updateAnswered(){
- const count=countAnswered(),total=state.exam?.questions.length||0;
- $('answeredCount').textContent=count+' terjawab';$('answeredCounter').textContent=count+' terjawab';
+ const count=countAnswered();$('answeredCount').textContent=count+' terjawab';$('answeredCounter').textContent=count+' terjawab';
  const buttons=$('questionIndex').querySelectorAll('.qindex');
- buttons.forEach((b,i)=>{const q=state.exam.questions[i];b.classList.toggle('answered',isAnswered(q));});
+ buttons.forEach((b,i)=>{const q=state.exam.questions[i];b.classList.toggle('answered',isAnswered(q));b.classList.toggle('flagged',state.flags.has(q.id));b.classList.toggle('current',i===state.index);});
 }
 function renderQuestionIndex(){
- $('questionIndex').innerHTML=state.exam.questions.map((q,i)=>'<button class="qindex '+(i===state.index?'current ':'')+(isAnswered(q)?'answered':'')+'" type="button" data-index="'+i+'">'+(i+1)+'</button>').join('');
+ $('questionIndex').innerHTML=state.exam.questions.map((q,i)=>'<button class="qindex '+(i===state.index?'current ':'')+(isAnswered(q)?'answered ':'')+(state.flags.has(q.id)?'flagged':'')+'" type="button" data-index="'+i+'">'+(i+1)+'</button>').join('');
  $('questionIndex').querySelectorAll('[data-index]').forEach(b=>b.addEventListener('click',()=>{state.index=Number(b.dataset.index);renderQuestion();}));
 }
+async function toggleDoubt(){
+ const q=state.exam?.questions[state.index];if(!q||!state.session)return;
+ const marked=!state.flags.has(q.id);
+ if(marked)state.flags.add(q.id);else state.flags.delete(q.id);
+ updateAnswered();$('markDoubt').textContent=marked?'⚑ Hapus ragu-ragu':'⚑ Ragu-ragu';$('markDoubt').classList.toggle('is-marked',marked);
+ try{await api('/api/sessions/'+state.session.id+'/flags',{method:'POST',body:JSON.stringify({questionId:q.id,marked})});}
+ catch(e){if(marked)state.flags.delete(q.id);else state.flags.add(q.id);updateAnswered();toast('Penanda ragu-ragu gagal disimpan: '+e.message);}
+}
+$('markDoubt').addEventListener('click',toggleDoubt);
 async function saveAnswer(q,value){
  if(!state.session||state.ending)return;
  $('savedStatus').textContent='Menyimpan…';
