@@ -56,7 +56,7 @@ Workflow Pages membangun frontend dari source archive yang telah diverifikasi. P
 3. Pastikan persistent disk terpasang di `/var/data`; database SQLite menyimpan akun, room, soal, sesi, hasil, dan penilaian.
 4. Tunggu backend berstatus live dan periksa `https://NAMA-SERVICE.onrender.com/api/health`. Respons seharusnya menyatakan `ok: true`.
 
-Username admin awal adalah `admin`. Kata sandi admin hanya disimpan pada environment variable Render.
+Username admin adalah `cassruinsgd`. Kata sandi admin harus disimpan sebagai secret pada environment variable `ADMIN_PASSWORD` di layanan hosting, bukan di repository.
 
 ## 3. Hubungkan frontend ke backend
 
