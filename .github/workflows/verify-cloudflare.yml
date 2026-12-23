@@ -38,6 +38,8 @@ jobs:
           set -euo pipefail
           echo '--- Backend route declarations and admin seed references ---'
           grep -nE 'app\\.(get|post|put|patch|delete)|router\\.(get|post|put|patch|delete)|ADMIN_PASSWORD|ADMIN_USERNAME|auth/login' backend/server-core.cjs | head -n 180 || true
+          echo '--- Admin initialization and login handler context ---'
+          sed -n '95,130p;185,225p' backend/server-core.cjs
           echo '--- Admin frontend login API calls ---'
           grep -nE 'login|auth/' frontend/admin.js | head -n 100 || true
           echo '--- Participant frontend login API calls ---'
