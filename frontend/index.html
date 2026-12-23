@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101b30"><meta name="description" content="ExamGuard — portal ujian mahasiswa">
+  <title>ExamGuard — Portal Peserta</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="portal.css"><script src="config.js"></script><script defer src="student.js"></script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html"><span class="brand-symbol"><i></i><i></i><i></i></span><span>EXAM<span>GUARD</span></span></a><div class="top-actions"><span class="connection" id="connectionState"><i></i> Memeriksa server</span><a class="admin-link" href="admin.html">Portal admin <span>↗</span></a></div></header>
+  <main class="wrap">
+    <section id="loginView" class="login-layout">
+      <div class="intro"><p class="eyebrow">PORTAL PESERTA</p><h1>Fokus pada<br><em>pengerjaan ujian.</em></h1><p class="lead">Masuk menggunakan akun yang diberikan admin, kemudian pilih room ujian yang telah ditentukan untuk Anda.</p><div class="mini-points"><div><b>01</b><span>Akun terdaftar</span></div><div><b>02</b><span>Room terarah</span></div><div><b>03</b><span>Hasil tercatat</span></div></div></div>
+      <section class="panel login-card"><div class="panel-head"><div><p class="eyebrow">MASUK AKUN</p><h2>Selamat datang</h2><p>Gunakan NIM dan kata sandi Anda.</p></div><span class="shield">✓</span></div>
+        <form id="loginForm"><label>NIM / Kode Mahasiswa<input id="studentCode" autocomplete="username" required placeholder="Contoh: 12345678"></label><label>Kata sandi<input id="password" type="password" autocomplete="current-password" required placeholder="Kata sandi dari admin"></label><button class="btn primary full" type="submit" id="loginButton">Masuk ke portal <span>→</span></button><p class="feedback" id="loginFeedback" role="alert"></p></form>
+        <div class="login-foot"><span>🔒 Akses hanya untuk mahasiswa terdaftar</span><span>ExamGuard v2</span></div>
+      </section>
+    </section>
+
+    <section id="dashboardView" class="hidden">
+      <div class="welcome-row"><div><p class="eyebrow">DASHBOARD PESERTA</p><h1>Halo, <em id="studentName">Mahasiswa</em></h1><p class="lead compact">Pilih room ujian yang ditugaskan atau tinjau hasil ujian Anda.</p></div><div class="user-chip"><span class="avatar" id="studentInitial">M</span><span><b id="studentIdentity">—</b><small>Peserta ujian</small></span><button id="logoutButton" class="icon-btn" title="Keluar">↗</button></div></div>
+      <div class="dashboard-tabs"><button class="tab active" data-tab="rooms">Room ujian</button><button class="tab" data-tab="results">Hasil saya</button></div>
+      <section id="roomsTab"><div class="section-head"><div><h2>Room yang tersedia</h2><p>Admin hanya akan menampilkan room yang menugaskan akun Anda.</p></div><button id="refreshButton" class="btn secondary">↻ Perbarui</button></div><div class="room-grid" id="roomList"></div><div id="roomEmpty" class="empty-state hidden">Belum ada room yang ditugaskan kepada akun Anda.</div></section>
+      <section id="resultsTab" class="hidden"><div class="section-head"><div><h2>Riwayat hasil ujian</h2><p>Nilai akhir dapat diperbarui setelah admin melakukan pemeriksaan.</p></div></div><div class="table-wrap"><table><thead><tr><th>Ujian / Room</th><th>Status</th><th>Skor otomatis</th><th>Nilai akhir</th><th>Pelanggaran</th><th>Catatan admin</th></tr></thead><tbody id="myResults"></tbody></table></div><div id="resultsEmpty" class="empty-state hidden">Belum ada hasil ujian.</div></section>
+    </section>
+
+    <section id="examView" class="hidden">
+      <div class="exam-top"><div><p class="eyebrow">UJIAN SEDANG BERLANGSUNG</p><h1 id="examTitle">Ujian</h1><p id="examSub" class="lead compact"></p></div><div class="timer"><small>SISA WAKTU</small><strong id="timer">00:00</strong></div></div>
+      <div class="exam-grid"><div class="panel question-panel"><div class="question-meta"><span id="questionCount">SOAL 1 / 1</span><span>PILIHAN GANDA</span></div><div class="progress"><i id="progressBar"></i></div><h2 id="questionText"></h2><div id="optionsList" class="options"></div><div class="question-bottom"><button class="btn secondary" id="prevQuestion">← Sebelumnya</button><span id="savedStatus">Jawaban tersimpan otomatis</span><button class="btn primary" id="nextQuestion">Berikutnya →</button></div></div>
+      <aside class="panel exam-side"><p class="eyebrow">KONTROL UJIAN</p><div class="strike-label"><span>Pelanggaran</span><b id="strikes">0 / 3</b></div><div class="strike-bars" id="strikeBars"><i></i><i></i><i></i></div><p class="hint">Jangan keluar dari layar ujian. Gangguan koneksi dapat tercatat sebagai indikasi pelanggaran.</p><div class="question-index-title"><b>Navigasi soal</b><span id="answeredCount">0 terjawab</span></div><div class="question-index" id="questionIndex"></div><button class="btn danger full" id="finishExam">Kumpulkan jawaban</button></aside></div></div>
+    </section>
+
+    <section id="resultView" class="panel final-result hidden"><span class="result-mark">✓</span><p class="eyebrow">HASIL UJIAN</p><h1 id="finalTitle">Ujian terkirim</h1><p id="finalMessage" class="lead"></p><div class="score-box"><small>SKOR OTOMATIS</small><strong id="finalScore">—</strong></div><button id="backDashboard" class="btn primary">Kembali ke dashboard →</button></section>
+  </main>
+  <footer class="footer"><span>© <span id="year"></span> ExamGuard</span><span>Portal peserta · Sistem ujian daring</span></footer>
+  <div id="toast" class="toast" role="status"></div>
+  <div id="confirmFinish" class="modal hidden"><div class="modal-card"><span class="shield">?</span><h2>Kumpulkan jawaban?</h2><p>Pastikan seluruh jawaban sudah diperiksa. Setelah dikumpulkan, jawaban tidak dapat diubah.</p><div class="modal-actions"><button class="btn secondary" id="cancelFinish">Periksa kembali</button><button class="btn primary" id="confirmFinishButton">Ya, kumpulkan</button></div></div></div>
+</body></html>

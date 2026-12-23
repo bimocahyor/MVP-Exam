@@ -1,5 +1,5 @@
-/* Runtime configuration copied into frontend by the Pages workflow. */
+/* Runtime configuration. Set API_BASE_URL to the public HTTPS Render service URL. */
 window.EXAMGUARD_CONFIG = {
-  API_BASE_URL: "",
-  PRODUCT_NAME: "ExamGuard"
+  API_BASE_URL: '',
+  PRODUCT_NAME: 'ExamGuard'
 };

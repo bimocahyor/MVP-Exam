@@ -23,12 +23,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Rebuild and verify ExamGuard source archive
+        run: |
+          cat source/examguard-v2/part*.b64 | tr -d '\n' | base64 --decode > /tmp/examguard-v2.tar.gz
+          echo "6e76b411b604159d19077c139d7497d19d9808e74a130c2449b43986e790a565  /tmp/examguard-v2.tar.gz" | sha256sum --check
+          tar -tzf /tmp/examguard-v2.tar.gz
+          mkdir -p .pages-build
+          tar -xzf /tmp/examguard-v2.tar.gz -C .pages-build
+          test -f .pages-build/ExamGuard-Update/frontend/index.html
+          test -f .pages-build/ExamGuard-Update/frontend/admin.html
+          test -f .pages-build/ExamGuard-Update/backend/server.js
+          cp examguard-config.js .pages-build/ExamGuard-Update/frontend/config.js
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-      - name: Upload frontend
+      - name: Upload frontend artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: frontend
+          path: .pages-build/ExamGuard-Update/frontend
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
