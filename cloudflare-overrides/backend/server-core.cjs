@@ -304,7 +304,7 @@ app.get('/api/student/results',participantOnly,(req,res)=>{
  res.json({results:sessions.map(s=>getResultRow(s.id))});
 });
 app.post('/api/rooms/:roomCode/start',participantOnly,(req,res)=>{
- const room=db.prepare(`SELECT r.*,e.title AS exam_title,e.questions_json,e.penalty_mode,e.penalty_points,e.max_violations,e.block_minutes
+ const room=db.prepare(`SELECT r.*,e.title AS exam_title,e.questions_json,e.penalty_mode,e.penalty_points,e.max_violations,e.block_minutes,e.randomize_questions
  FROM rooms r JOIN exams e ON e.id=r.exam_id JOIN room_participants rp ON rp.room_id=r.id
  WHERE r.room_code=? AND rp.participant_id=?`).get(cleanText(req.params.roomCode,40).toUpperCase(),req.participant.id);
  if (!room) return res.status(404).json({error:'Room tidak ditemukan atau akun Anda belum dimasukkan ke daftar peserta.'});
@@ -323,16 +323,18 @@ app.post('/api/rooms/:roomCode/start',participantOnly,(req,res)=>{
   if (refreshed.status==='active') {
    db.prepare('UPDATE sessions SET last_heartbeat=?,leave_recorded=0,hidden_at=0 WHERE id=?').run(now(),previous.id);
    const saved=db.prepare('SELECT question_id,answer_index,answer_text FROM answers WHERE session_id=?').all(previous.id);
-   return res.json({session:sessionView(getSession(previous.id)),exam:{id:room.exam_id,title:room.exam_title,durationMinutes:room.duration_minutes,questions:sendQuestions(safeJson(refreshed.questions_json,[]))},answers:Object.fromEntries(saved.map(a=>[a.question_id,a.answer_index===-1?(a.answer_text||''):a.answer_index])),resumed:true});
+   const order=safeJson(refreshed.question_order_json,[]),ordered=orderQuestions(safeJson(refreshed.questions_json,[]),order);
+   const flags=db.prepare('SELECT question_id FROM question_flags WHERE session_id=? AND marked=1').all(previous.id).map(x=>x.question_id);
+   return res.json({session:sessionView(getSession(previous.id)),exam:{id:room.exam_id,title:room.exam_title,durationMinutes:room.duration_minutes,questions:sendQuestions(ordered),randomized:Boolean(room.randomize_questions)},answers:Object.fromEntries(saved.map(a=>[a.question_id,a.answer_index===-1?(a.answer_text||''):a.answer_index])),flags,resumed:true});
   }
   if (['completed','terminated','suspended'].includes(refreshed.status)) return res.status(409).json({error:'Anda sudah memulai atau menyelesaikan ujian pada room ini. Hubungi admin untuk pembukaan ulang.'});
  }
  const startedAt=now(); const endsAt=Math.min(startedAt+room.duration_minutes*60*1000,room.ends_at);
- const id=crypto.randomUUID();
- db.prepare(`INSERT INTO sessions (id,exam_id,participant_id,room_id,status,started_at,ends_at,last_heartbeat,violations,points_deducted,questions_snapshot,penalty_mode_snapshot,penalty_points_snapshot,max_violations_snapshot,block_minutes_snapshot,identity_snapshot)
- VALUES (?,?,?,?, 'active',?,?,?,?,0,?,?,?,?,?,?)`).run(id,room.exam_id,req.participant.id,room.id,startedAt,endsAt,startedAt,0,room.questions_json,room.penalty_mode,room.penalty_points,room.max_violations,room.block_minutes,req.participant.identity_json||'{}');
- const row=getSession(id);
- res.status(201).json({session:sessionView(row),exam:{id:room.exam_id,title:room.exam_title,durationMinutes:room.duration_minutes,questions:sendQuestions(safeJson(room.questions_json,[]))},answers:{}});
+ const id=crypto.randomUUID(),baseQuestions=safeJson(room.questions_json,[]),questionOrder=shuffledQuestionOrder(baseQuestions,Boolean(room.randomize_questions));
+ db.prepare(`INSERT INTO sessions (id,exam_id,participant_id,room_id,status,started_at,ends_at,last_heartbeat,violations,points_deducted,questions_snapshot,penalty_mode_snapshot,penalty_points_snapshot,max_violations_snapshot,block_minutes_snapshot,identity_snapshot,question_order_json)
+ VALUES (?,?,?,?, 'active',?,?,?,?,0,?,?,?,?,?,?,?)`).run(id,room.exam_id,req.participant.id,room.id,startedAt,endsAt,startedAt,0,room.questions_json,room.penalty_mode,room.penalty_points,room.max_violations,room.block_minutes,req.participant.identity_json||'{}',JSON.stringify(questionOrder));
+ const row=getSession(id),ordered=orderQuestions(baseQuestions,questionOrder);
+ res.status(201).json({session:sessionView(row),exam:{id:room.exam_id,title:room.exam_title,durationMinutes:room.duration_minutes,questions:sendQuestions(ordered),randomized:Boolean(room.randomize_questions)},answers:{},flags:[]});
 });
 app.get('/api/exams/:slug',(req,res)=>{
  const row=getExamBySlug(cleanText(req.params.slug,100)); if(!row)return res.status(404).json({error:'Ujian tidak ditemukan.'});
@@ -342,6 +344,15 @@ app.post('/api/sessions/:id/heartbeat',participantOnly,sessionOwner,(req,res)=>{
  const row=req.examSession;
  if(row.status==='active') { db.prepare('UPDATE sessions SET last_heartbeat=?,hidden_at=?,leave_recorded=? WHERE id=?').run(now(),req.body.visible===true?0:row.hidden_at,req.body.visible===true?0:row.leave_recorded,row.id); }
  res.json({session:sessionView(getSession(row.id))});
+});
+app.post('/api/sessions/:id/flags',participantOnly,sessionOwner,(req,res)=>{
+ const row=req.examSession;if(row.status!=='active')return res.status(409).json({error:'Sesi ujian tidak lagi aktif.'});
+ const questionId=cleanText(req.body.questionId,80),marked=req.body.marked===true;
+ const questions=safeJson(row.questions_json,[]);
+ if(!questions.some(q=>q.id===questionId))return res.status(400).json({error:'Soal tidak ditemukan pada sesi ini.'});
+ db.prepare(`INSERT INTO question_flags(session_id,question_id,marked,updated_at) VALUES(?,?,?,?)
+ ON CONFLICT(session_id,question_id) DO UPDATE SET marked=excluded.marked,updated_at=excluded.updated_at`).run(row.id,questionId,marked?1:0,now());
+ res.json({saved:true,marked});
 });
 app.post('/api/sessions/:id/answers',participantOnly,sessionOwner,(req,res)=>{
  const row=req.examSession; if(row.status!=='active')return res.status(409).json({error:'Sesi ujian tidak lagi aktif.'});
@@ -445,6 +456,19 @@ app.patch('/api/admin/participants/:id',adminOnly,(req,res)=>{
  const name=req.body.studentName===undefined?old.student_name:cleanText(req.body.studentName,100);const tags=req.body.tags===undefined?safeJson(old.tags_json,[]):Array.isArray(req.body.tags)?req.body.tags.map(t=>cleanText(t,32)).filter(Boolean).slice(0,12):safeJson(old.tags_json,[]);
  const active=req.body.active===undefined?old.active:(req.body.active?1:0);if(req.body.password!==undefined&&!validUserPassword(req.body.password))return res.status(400).json({error:'Kata sandi mahasiswa minimal 8 karakter.'});const password=req.body.password===undefined?old.password_hash:hashPassword(String(req.body.password));
  db.prepare('UPDATE participants SET student_name=?,tags_json=?,active=?,password_hash=?,updated_at=? WHERE id=?').run(name,JSON.stringify(tags),active,password,now(),id);res.json({updated:true});
+});
+app.delete('/api/admin/participants/:id',adminOnly,(req,res)=>{
+ const id=Number(req.params.id),participant=db.prepare('SELECT id,active FROM participants WHERE id=?').get(id);
+ if(!participant)return res.status(404).json({error:'Data peserta tidak ditemukan.'});
+ if(participant.active)return res.status(409).json({error:'Nonaktifkan peserta terlebih dahulu sebelum menghapus data.'});
+ const counts=db.prepare('SELECT COUNT(*) AS sessions FROM sessions WHERE participant_id=?').get(id);
+ db.transaction(()=>{
+  db.prepare("DELETE FROM auth_tokens WHERE role='participant' AND principal_id=?").run(id);
+  db.prepare('DELETE FROM room_participants WHERE participant_id=?').run(id);
+  db.prepare('DELETE FROM sessions WHERE participant_id=?').run(id);
+  db.prepare('DELETE FROM participants WHERE id=?').run(id);
+ })();
+ res.json({deleted:true,deletedSessions:counts.sessions});
 });
 app.get('/api/admin/rooms',adminOnly,(_req,res)=>{
  const rows=db.prepare(`SELECT r.*,e.title AS exam_title,(SELECT COUNT(*) FROM room_participants rp WHERE rp.room_id=r.id) AS participant_count,(SELECT COUNT(*) FROM sessions s WHERE s.room_id=r.id) AS session_count FROM rooms r JOIN exams e ON e.id=r.exam_id ORDER BY r.created_at DESC`).all();
