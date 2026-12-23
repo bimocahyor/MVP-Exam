@@ -19,7 +19,7 @@ services:
       - key: FRONTEND_ORIGIN
         value: https://bimocahyor.github.io
       - key: ADMIN_USERNAME
-        value: admin
+        value: cassruinsgd
       - key: ADMIN_DISPLAY_NAME
         value: Administrator
       - key: ADMIN_PASSWORD
