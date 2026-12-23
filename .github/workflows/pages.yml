@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-      - name: Upload frontend
+      - name: Upload frontend artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: frontend
