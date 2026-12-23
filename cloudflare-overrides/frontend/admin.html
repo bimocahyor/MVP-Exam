@@ -51,14 +51,23 @@
         <input type="hidden" id="editExamId">
         <div class="form-grid">
           <label class="span-2">Judul ujian<input id="examTitle" required maxlength="140" placeholder="Contoh: Ujian Tengah Semester Sosiologi"></label>
+          <label>Total poin ujian<input id="examTotalPoints" type="number" min="1" max="1000" step="1" value="100" required></label>
+          <label class="checkline"><input id="autoDistributePoints" type="checkbox" checked> Bagikan poin otomatis ke semua soal</label>
+          <label class="checkline span-2"><input id="randomizeQuestions" type="checkbox"> Acak urutan pertanyaan untuk setiap peserta</label>
           <label>Durasi pengerjaan (menit)<input id="examDuration" type="number" min="1" max="300" value="60" required></label>
           <label>Mode pelanggaran<select id="examPenalty"><option value="block">Tangguhkan pada batas pelanggaran</option><option value="deduct">Kurangi nilai</option></select></label>
           <label>Poin pengurangan<input id="examPenaltyPoints" type="number" min="0" max="100" value="5"></label>
           <label>Batas pelanggaran<input id="examMaxViolations" type="number" min="1" max="10" value="3"></label>
           <label>Durasi penangguhan (menit)<input id="examBlockMinutes" type="number" min="1" max="1440" value="60"></label>
         </div>
-        <div class="question-toolbar"><div><span class="step-tag">PERTANYAAN</span><h3>Susun soal</h3><p class="muted small">Setiap soal dapat menggunakan jenis yang berbeda.</p></div><button type="button" id="addQuestion" class="button primary">＋ Tambah pertanyaan</button></div>
+        <div class="import-box">
+          <div><span class="step-tag">IMPORT SOAL</span><h3>Masukkan soal dari file</h3><p class="muted small">Unggah Word (.docx), PDF, atau teks (.txt/.md). Sistem akan membaca nomor soal, pilihan A–H, dan kunci bila terdeteksi. Periksa kembali hasil bacaan sebelum disimpan.</p></div>
+          <div class="import-actions"><input id="questionFile" type="file" accept=".docx,.pdf,.txt,.md"><button type="button" id="importQuestions" class="button light">Baca & masukkan soal</button></div>
+          <p id="importFeedback" class="feedback" role="status"></p>
+        </div>
+        <div class="question-toolbar"><div><span class="step-tag">PERTANYAAN</span><h3>Susun dan periksa soal</h3><p class="muted small">Duplikat soal, koreksi pilihan, kunci, dan bobot sebelum menyimpan.</p></div><div class="toolbar-actions"><button type="button" id="distributePoints" class="button light">Bagi poin ke semua soal</button><button type="button" id="addQuestion" class="button primary">＋ Tambah pertanyaan</button></div></div>
         <div id="questionBuilder" class="question-builder"></div>
+        <p id="pointsSummary" class="muted small">Total bobot soal: 0 / 100 poin</p>
         <div class="form-actions"><button type="button" id="cancelExamEdit" class="button light">Bersihkan</button><button type="submit" id="saveExamButton" class="button primary">Simpan paket ujian</button></div>
         <p id="examFeedback" class="feedback"></p>
       </form>
@@ -87,7 +96,7 @@
   </section>
   <section id="section-participants" class="section hidden">
     <div class="section-heading"><div><p class="eyebrow">RESPONDENTS</p><h2>Data peserta</h2><p class="muted">Data ini tercatat otomatis saat peserta mengisi formulir room.</p></div><input id="participantSearch" class="search-input" placeholder="Cari nama atau NIM…"></div>
-    <div class="panel table-panel"><div class="table-wrap"><table><thead><tr><th>Nama peserta</th><th>NIM / kode</th><th>Kontak</th><th>Room</th><th>Status akses</th></tr></thead><tbody id="participantTable"></tbody></table></div><div id="participantEmpty" class="empty hidden">Belum ada peserta yang mengisi formulir.</div></div>
+    <div class="panel table-panel"><div class="table-wrap"><table><thead><tr><th>Nama peserta</th><th>NIM / kode</th><th>Kontak</th><th>Room</th><th>Status akses</th><th>Aksi</th></tr></thead><tbody id="participantTable"></tbody></table></div><div id="participantEmpty" class="empty hidden">Belum ada peserta yang mengisi formulir.</div></div>
   </section>
   <section id="section-results" class="section hidden">
     <div class="section-heading"><div><p class="eyebrow">ASSESSMENT</p><h2>Hasil & penilaian</h2><p class="muted">Periksa jawaban, beri nilai subjektif, dan kirim hasil melalui WhatsApp atau email.</p></div><button id="exportResults" class="button light">↓ Ekspor CSV</button></div>
