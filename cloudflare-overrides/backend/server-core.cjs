@@ -416,11 +416,11 @@ function validateQuestions(items){
     return {id,type,text,options,correctIndex,points};
    }
    const maxPoints=Number(q.maxPoints||q.points||10);
-   if(!Number.isFinite(maxPoints)||maxPoints<=0||maxPoints>100)throw new Error(`Bobot maksimal soal nomor ${i+1} tidak valid.`);
+   if(!Number.isFinite(maxPoints)||maxPoints<=0||maxPoints>1000)throw new Error(`Bobot maksimal soal nomor ${i+1} tidak valid.`);
    return {id,type,text,options,correctIndex:null,points:0,maxPoints};
   }
   const maxPoints=Number(q.maxPoints||q.points||10);
-  if(!Number.isFinite(maxPoints)||maxPoints<=0||maxPoints>100)throw new Error(`Bobot maksimal soal nomor ${i+1} tidak valid.`);
+  if(!Number.isFinite(maxPoints)||maxPoints<=0||maxPoints>1000)throw new Error(`Bobot maksimal soal nomor ${i+1} tidak valid.`);
   return {id,type,text,options:[],correctIndex:null,points:0,maxPoints};
  });
 }
