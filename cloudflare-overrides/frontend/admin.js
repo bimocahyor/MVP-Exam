@@ -236,7 +236,7 @@ $('reviewPanel').addEventListener('submit',async e=>{
  const questionGrades=manual.map(q=>({questionId:q.id,score:Number(document.querySelector('.grade-score[data-qid="'+q.id+'"]')?.value||0),maxPoints:Number(document.querySelector('.grade-max[data-qid="'+q.id+'"]')?.value||10),feedback:document.querySelector('.grade-note[data-qid="'+q.id+'"]')?.value||''}));
  const payload={feedback:$('reviewFeedback').value};
  if(manual.length)payload.questionGrades=questionGrades;
- else payload.score:Number(state.review.result.objectiveScore??0);
+ else payload.score=Number(state.review.result.objectiveScore??0);
  $('saveReview').disabled=true;
  try{
   await api('/api/admin/results/'+encodeURIComponent($('reviewPanel').dataset.sessionId)+'/grade',{method:'POST',body:JSON.stringify(payload)});
