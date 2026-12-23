@@ -90,7 +90,7 @@ $('startExamButton').addEventListener('click',async()=>{
  finally{$('startExamButton').disabled=!$('readyAcknowledgement').checked;$('startExamButton').textContent='Mulai mengerjakan →';}
 });
 async function startRoom(code){
- const d=await api('/api/rooms/'+encodeURIComponent(code)+'/start',{method:'POST',body:JSON.stringify({})});
+ const d=await api('/api/rooms/'+encodeURIComponent(code)+'/start',{method:'POST',body:JSON.stringify({acknowledged:true})});
  state.exam=d.exam;state.session=d.session;state.answers=d.answers||{};state.flags=new Set(d.flags||[]);state.index=0;state.ending=false;state.violationOverlayOpen=false;
  $('examTitle').textContent=state.exam.title;$('examSub').textContent=state.user.name+' · '+(state.user.studentCode||'Peserta')+' · Room '+state.session.roomCode;
  $('participantShortName').textContent=state.user.name;
@@ -294,7 +294,10 @@ async function restoreSession(){
  try{
   const d=await api('/api/auth/me');if(d.role!=='participant')throw new Error('Sesi peserta tidak valid.');
   state.user=d.user;const room=await api('/api/public/rooms/'+encodeURIComponent(state.roomCode),{headers:{}});
-  state.room=room.room;await startRoom(state.roomCode);
+  state.room=room.room;
+  const rooms=await api('/api/student/rooms'),mine=(rooms.rooms||[]).find(x=>x.roomCode===state.roomCode);
+  if(mine&&mine.myStatus==='active')await startRoom(state.roomCode);
+  else showReadyScreen();
  }catch(e){state.token='';sessionStorage.removeItem(TOKEN_KEY);sessionStorage.removeItem(ROOM_KEY);toast('Sesi sebelumnya tidak dapat dilanjutkan. '+e.message);}
 }
 checkHealth().then(restoreSession);
