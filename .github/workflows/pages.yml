@@ -23,23 +23,30 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Rebuild and verify ExamGuard source archive
+
+      - name: Build the same web portal used by Cloudflare
+        shell: bash
         run: |
-          cat source/examguard-v2/part*.b64 | tr -d '\n' | base64 --decode > /tmp/examguard-v2.tar.gz
-          echo "6e76b411b604159d19077c139d7497d19d9808e74a130c2449b43986e790a565  /tmp/examguard-v2.tar.gz" | sha256sum --check
-          tar -tzf /tmp/examguard-v2.tar.gz
+          set -euo pipefail
+          cat source/examguard-cloudflare/part*.b64 | tr -d '\n' | base64 --decode > /tmp/examguard-cloudflare.tar.gz
+          echo "ff48379d5c03198bde1644f56ac2493674f0cfe1586cec5d50438ab7e7685e4c  /tmp/examguard-cloudflare.tar.gz" | sha256sum --check
           mkdir -p .pages-build
-          tar -xzf /tmp/examguard-v2.tar.gz -C .pages-build
-          test -f .pages-build/ExamGuard-Update/frontend/index.html
-          test -f .pages-build/ExamGuard-Update/frontend/admin.html
-          test -f .pages-build/ExamGuard-Update/backend/server.js
-          cp examguard-config.js .pages-build/ExamGuard-Update/frontend/config.js
+          tar -xzf /tmp/examguard-cloudflare.tar.gz -C .pages-build
+          cp cloudflare-overrides/frontend/* .pages-build/frontend/
+          cp examguard-config.js .pages-build/frontend/config.js
+          test -f .pages-build/frontend/index.html
+          test -f .pages-build/frontend/admin.html
+          test -f .pages-build/frontend/student.js
+          test -f .pages-build/frontend/admin.js
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+
       - name: Upload frontend artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .pages-build/ExamGuard-Update/frontend
+          path: .pages-build/frontend
+
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
