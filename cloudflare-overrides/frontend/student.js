@@ -181,18 +181,39 @@ function startHeartbeat(){
   catch{toast('Koneksi terganggu. Periksa internet Anda agar jawaban tetap tersinkron.');}
  },30000);
 }
+function showViolationPrompt(){
+ if(!state.violationOverlayOpen||document.visibilityState==='hidden')return;
+ const max=state.session?.maxViolations||3,n=state.session?.violations||0;
+ $('violationMessage').textContent=state.warningMessage||'Sistem mendeteksi aktivitas di luar halaman ujian.';
+ $('violationCount').textContent=n+' / '+max;
+ $('violationModal').classList.remove('hidden');
+}
+$('ackViolation').addEventListener('click',()=>{
+ $('violationModal').classList.add('hidden');
+ if(!state.violationOverlayOpen||state.ending)return;
+ $('resumeMessage').textContent='Pelanggaran '+(state.session?.violations||0)+' dari '+(state.session?.maxViolations||3)+' telah dicatat. Anda harus menekan tombol lanjut dan mengaktifkan fullscreen kembali. Pelanggaran berikutnya dapat menyebabkan sanksi sesuai aturan ujian.';
+ $('resumeFeedback').textContent='';showView('resumeView');
+});
 async function recordViolation(type,detail){
- if(!state.session||state.ending||state.violationBusy||Date.now()-state.lastViolation<1800)return;
- state.violationBusy=true;state.lastViolation=Date.now();
- try{const d=await api('/api/sessions/'+state.session.id+'/violations',{method:'POST',body:JSON.stringify({type,detail})});state.session=d.session;updateStrike();toast('Aktivitas tercatat oleh sistem ('+state.session.violations+'/'+state.session.maxViolations+').');if(d.sanctionApplied)handleStopped();}
- catch(e){toast(e.message);}
- finally{setTimeout(()=>state.violationBusy=false,1000);}
+ if(!state.session||state.ending||state.violationBusy||state.violationOverlayOpen||Date.now()-state.lastViolation<1800)return;
+ state.violationBusy=true;
+ try{
+  const d=await api('/api/sessions/'+state.session.id+'/violations',{method:'POST',body:JSON.stringify({type,detail})});
+  state.session=d.session;state.warningMessage=detail;state.lastViolation=Date.now();updateStrike();
+  if(d.sanctionApplied){handleStopped();return;}
+  state.violationOverlayOpen=true;
+  showViolationPrompt();
+ }catch(e){toast('Peringatan tidak dapat disimpan ke server: '+e.message);}
+ finally{setTimeout(()=>state.violationBusy=false,900);}
 }
 function handleStopped(){
- if(!state.session)return;state.ending=true;clearInterval(state.timer);clearInterval(state.heartbeat);
+ if(!state.session)return;state.ending=true;state.violationOverlayOpen=false;clearInterval(state.timer);clearInterval(state.heartbeat);
+ $('violationModal').classList.add('hidden');
  $('finalTitle').textContent=state.session.status==='suspended'?'Sesi ditangguhkan':'Sesi ujian dihentikan';
  $('finalMessage').textContent='Sesi dihentikan berdasarkan aturan pengawasan room. Hubungi dosen/pengawas jika ada gangguan teknis.';
- $('finalScore').textContent='—';$('resultNote').textContent='Hasil akan ditinjau oleh dosen.';showView('resultView');
+ $('finalScore').textContent='—';$('resultNote').textContent='Hasil akan ditinjau oleh dosen.';
+ state.result={status:state.session.status,completedAt:Date.now(),objectiveEarnedPoints:0,objectiveMaxPoints:0,finalScore:null};
+ showView('resultView');
 }
 async function finishSession(auto=false){
  if(!state.session||state.ending||state.finishPending)return;
@@ -200,26 +221,71 @@ async function finishSession(auto=false){
  Object.values(state.saveTimers).forEach(clearTimeout);
  try{
   for(const q of state.exam.questions){if(isEssay(q)&&state.answers[q.id]!==undefined)await saveAnswer(q,state.answers[q.id]);}
-  state.ending=true;clearInterval(state.timer);clearInterval(state.heartbeat);
+  state.ending=true;clearInterval(state.timer);clearInterval(state.heartbeat);$('violationModal').classList.add('hidden');
   await Promise.allSettled(state.pendingSaves);
   const d=await api('/api/sessions/'+state.session.id+'/finish',{method:'POST',body:JSON.stringify({auto})});
   const manual=state.exam.questions.some(q=>q.type==='mcq_manual'||q.type==='essay_short'||q.type==='essay_long');
+  state.result={...d.result,completedAt:Date.now(),autoScorePending:manual};
   $('finalTitle').textContent=auto?'Waktu ujian habis':'Jawaban berhasil dikumpulkan';
-  $('finalMessage').textContent='Jawaban Anda sudah tersimpan. '+(manual?'Sebagian atau seluruh jawaban akan diperiksa dan dinilai oleh dosen.':'Skor pilihan ganda dihitung otomatis.');
-  $('finalScore').textContent=d.result.objectiveMaxPoints?Number(d.result.objectiveEarnedPoints||0)+' / '+Number(d.result.objectiveMaxPoints)+' poin':(d.result.score==null?'Menunggu':Number(d.result.score).toFixed(2));
-  $('resultNote').textContent='Hasil akhir akan diinformasikan melalui kontak yang Anda cantumkan setelah dosen menyelesaikan penilaian.';
+  $('finalMessage').textContent='Jawaban Anda sudah tersimpan. '+(manual?'Jawaban yang memerlukan penilaian manual akan diperiksa oleh dosen.':'Skor pilihan ganda dihitung otomatis.');
+  $('finalScore').textContent=d.result.objectiveMaxPoints?Number(d.result.objectiveEarnedPoints||0)+' / '+Number(d.result.objectiveMaxPoints)+' poin':(d.result.score==null?'Menunggu penilaian':'0 poin');
+  $('resultNote').textContent=manual?'Skor yang tampil adalah poin otomatis. Nilai akhir akan diinformasikan setelah dosen menyelesaikan penilaian.':'Ini merupakan bukti pengumpulan dan skor otomatis ujian Anda.';
   showView('resultView');sessionStorage.removeItem(TOKEN_KEY);sessionStorage.removeItem(ROOM_KEY);
   if(document.fullscreenElement){try{await document.exitFullscreen();}catch{}}
  }catch(e){state.ending=false;state.finishPending=false;$('finishExam').disabled=false;$('confirmFinishButton').disabled=false;toast(e.message);}
 }
+function downloadResultProof(){
+ if(!state.result||!state.user||!state.exam){toast('Bukti hasil belum tersedia.');return;}
+ const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=1500;
+ const ctx=canvas.getContext('2d');if(!ctx){toast('Browser tidak mendukung pembuatan gambar. Gunakan tangkap layar halaman ini.');return;}
+ const navy='#142846',gold='#b88a42',muted='#64748b',line='#dbe3ed';
+ ctx.fillStyle='#f4f7fb';ctx.fillRect(0,0,1200,1500);
+ ctx.fillStyle=navy;ctx.fillRect(0,0,1200,260);
+ ctx.fillStyle=gold;ctx.fillRect(90,82,70,70);
+ ctx.fillStyle=navy;ctx.font='800 48px Manrope, Arial';ctx.textAlign='center';ctx.fillText('E',125,134);
+ ctx.textAlign='left';ctx.fillStyle='#ffffff';ctx.font='800 42px Manrope, Arial';ctx.fillText('EXAMGUARD',190,130);
+ ctx.fillStyle='#d8c18f';ctx.font='600 20px Arial';ctx.fillText('BUKTI PENGUMPULAN UJIAN',92,195);
+ ctx.fillStyle=navy;ctx.font='800 46px Manrope, Arial';ctx.fillText('Hasil pengerjaan ujian',92,350);
+ ctx.fillStyle=muted;ctx.font='24px Arial';ctx.fillText('Dokumen bukti yang dibuat dari portal ExamGuard',92,400);
+ ctx.strokeStyle=line;ctx.lineWidth=2;ctx.strokeRect(80,465,1040,380);
+ ctx.fillStyle=muted;ctx.font='700 19px Arial';ctx.fillText('NAMA PESERTA',120,525);
+ ctx.fillStyle=navy;ctx.font='700 31px Arial';ctx.fillText(String(state.user.name||'Peserta').slice(0,45),120,570);
+ ctx.fillStyle=muted;ctx.font='700 19px Arial';ctx.fillText('NIM / IDENTITAS',120,635);
+ ctx.fillStyle=navy;ctx.font='26px Arial';ctx.fillText(String(state.user.studentCode||'—').slice(0,50),120,675);
+ ctx.fillStyle=muted;ctx.font='700 19px Arial';ctx.fillText('UJIAN / ROOM',120,740);
+ ctx.fillStyle=navy;ctx.font='26px Arial';ctx.fillText(String(state.exam.title||'—').slice(0,55),120,780);
+ ctx.fillStyle=muted;ctx.font='700 19px Arial';ctx.fillText('KODE ROOM',740,525);
+ ctx.fillStyle=navy;ctx.font='26px Arial';ctx.fillText(String(state.session?.roomCode||state.roomCode||'—'),740,570);
+ ctx.fillStyle=muted;ctx.font='700 19px Arial';ctx.fillText('WAKTU PENGUMPULAN',740,635);
+ ctx.fillStyle=navy;ctx.font='23px Arial';ctx.fillText(new Date(state.result.completedAt||Date.now()).toLocaleString('id-ID'),740,675);
+ ctx.fillStyle=gold;ctx.fillRect(80,895,1040,260);
+ ctx.fillStyle=navy;ctx.font='700 21px Arial';ctx.fillText('POIN OTOMATIS DIPEROLEH',120,955);
+ const points=state.result.objectiveMaxPoints?Number(state.result.objectiveEarnedPoints||0)+' / '+Number(state.result.objectiveMaxPoints)+' poin':'Menunggu penilaian dosen';
+ ctx.font='800 54px Manrope, Arial';ctx.fillText(points,120,1040);
+ ctx.fillStyle=navy;ctx.font='22px Arial';
+ const status=state.result.autoScorePending?'Nilai manual atau esai masih menunggu pemeriksaan dosen.':'Jawaban telah dikumpulkan dan skor otomatis telah dihitung.';
+ ctx.fillText(status,120,1100);
+ ctx.fillStyle=muted;ctx.font='20px Arial';ctx.fillText('Status sesi: '+(state.result.status||'Selesai')+'  •  Pelanggaran: '+(state.session?.violations||0),92,1245);
+ ctx.fillText('ID sesi: '+(state.session?.id||'—'),92,1290);
+ ctx.fillText('Simpan gambar ini sebagai bukti pengumpulan. Nilai manual dapat berubah setelah diperiksa dosen.',92,1370);
+ canvas.toBlob(blob=>{
+  if(!blob){toast('Gambar tidak dapat dibuat. Gunakan tangkap layar halaman ini.');return;}
+  const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='ExamGuard-Bukti-Hasil-'+String(state.user.studentCode||'peserta').replace(/[^a-z0-9_-]/gi,'')+'.png';link.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+ },'image/png');
+}
+$('downloadResultProof').addEventListener('click',downloadResultProof);
 $('prevQuestion').addEventListener('click',()=>{if(state.index>0){state.index--;renderQuestion();}});
 $('nextQuestion').addEventListener('click',()=>{if(state.index<state.exam.questions.length-1){state.index++;renderQuestion();}else $('confirmFinish').classList.remove('hidden');});
 $('finishExam').addEventListener('click',()=>$('confirmFinish').classList.remove('hidden'));
 $('cancelFinish').addEventListener('click',()=>$('confirmFinish').classList.add('hidden'));
 $('confirmFinishButton').addEventListener('click',()=>{$('confirmFinish').classList.add('hidden');finishSession(false);});
-document.addEventListener('fullscreenchange',()=>{if(state.session&&!state.ending&&!document.fullscreenElement)recordViolation('fullscreen_exit','Peserta keluar dari mode layar penuh.');});
-document.addEventListener('visibilitychange',()=>{if(state.session&&!state.ending&&document.visibilityState==='hidden')recordViolation('visibility_hidden','Halaman ujian tidak lagi terlihat.');});
-window.addEventListener('blur',()=>{if(state.session&&!state.ending)recordViolation('window_blur','Jendela browser kehilangan fokus.');});
+document.addEventListener('fullscreenchange',()=>{if(state.session&&!state.ending&&!state.violationOverlayOpen&&!document.fullscreenElement)recordViolation('fullscreen_exit','Anda keluar dari mode fullscreen. Baca peringatan lalu pilih lanjut mengerjakan.');});
+document.addEventListener('visibilitychange',()=>{
+ if(!state.session||state.ending)return;
+ if(document.visibilityState==='hidden')recordViolation('visibility_hidden','Halaman ujian tidak lagi terlihat atau peserta berpindah aplikasi.');
+ else if(state.violationOverlayOpen)showViolationPrompt();
+});
+window.addEventListener('blur',()=>{if(state.session&&!state.ending&&!state.violationOverlayOpen&&document.visibilityState==='visible')recordViolation('window_blur','Jendela ujian kehilangan fokus.');});
 ['copy','cut','paste','contextmenu'].forEach(type=>document.addEventListener(type,e=>{if(state.session&&!state.ending){e.preventDefault();recordViolation('clipboard_'+type,'Aktivitas '+type+' pada halaman ujian.');}}));
 document.addEventListener('keydown',e=>{if(!state.session||state.ending)return;const key=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&['c','v','x','p','s'].includes(key)){e.preventDefault();recordViolation('keyboard_shortcut','Kombinasi keyboard '+key+' pada halaman ujian.');}});
 window.addEventListener('pagehide',()=>{if(state.session&&!state.ending&&state.token){fetch(API+'/api/sessions/'+state.session.id+'/leave',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+state.token},body:JSON.stringify({type:'page_exit',detail:'Peserta meninggalkan halaman ujian.'}),keepalive:true}).catch(()=>{});}});
