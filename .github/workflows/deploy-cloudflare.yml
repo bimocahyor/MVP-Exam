@@ -155,7 +155,7 @@ jobs:
               "  PRODUCT_NAME: 'ExamGuard'",
               '};',
               ''
-            ].join('\\n');
+            ].join('\n');
             const encoded = Buffer.from(config, 'utf8').toString('base64');
             const existing = Buffer.from(current.content, 'base64').toString('utf8');
             if (existing.trim() !== config.trim()) {
