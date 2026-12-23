@@ -218,12 +218,12 @@ $('importQuestions').addEventListener('click',async()=>{
   $('questionBuilder').scrollIntoView({behavior:'smooth',block:'start'});
  }catch(e){feedback('importFeedback',e.message);}
  finally{$('importQuestions').disabled=false;$('importQuestions').textContent='Baca & masukkan soal';}
-}
+});
 
 $('examForm').addEventListener('submit',async e=>{
  e.preventDefault();feedback('examFeedback','');const payload=getExamPayload();
  if(!payload.questions.length){feedback('examFeedback','Tambahkan minimal satu pertanyaan.');return;}
- for(let i=0;i<payload.questions.length;i++){const q=payload.questions[i];if(!q.text){feedback('examFeedback','Pertanyaan nomor '+(i+1)+' belum diisi.');return;}if(q.type.startsWith('mcq')&&(q.options.length<2||q.options.some(o=>!o))){feedback('examFeedback','Lengkapi semua pilihan pada soal nomor '+(i+1)+'.');return;}if(q.type==='mcq_auto'&&(!q.points||q.points<1)){feedback('examFeedback','Poin soal otomatis harus lebih dari nol.');return;}}
+ for(let i=0;i<payload.questions.length;i++){const q=payload.questions[i];if(!q.text){feedback('examFeedback','Pertanyaan nomor '+(i+1)+' belum diisi.');return;}if(q.type.startsWith('mcq')&&(q.options.length<2||q.options.some(o=>!o))){feedback('examFeedback','Lengkapi semua pilihan pada soal nomor '+(i+1)+'.');return;}if(q.type==='mcq_auto'&&(q.correctIndex===null||q.correctIndex===undefined||!q.points||q.points<1)){feedback('examFeedback','Pilih kunci jawaban dan isi poin untuk soal otomatis.');return;}}
  $('saveExamButton').disabled=true;
  try{const id=$('editExamId').value;await api(id?'/api/admin/exams/'+id:'/api/admin/exams',{method:id?'PUT':'POST',body:JSON.stringify(payload)});toast(id?'Paket soal diperbarui.':'Paket ujian berhasil dibuat.');clearExamForm();await loadAll();}
  catch(err){feedback('examFeedback',err.message);}
