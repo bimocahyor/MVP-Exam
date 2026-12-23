@@ -251,7 +251,7 @@ app.post('/api/public/rooms/:roomCode/register',(req,res)=>{
   const room=roomByCode(req.params.roomCode);
   if(!room)return res.status(404).json({error:'Kode room tidak ditemukan.'});
   const gate=validRoomTime(room); if(gate)return res.status(403).json({error:gate});
-  const fields=safeJson(room.form_fields_json,defaultIdentityFields),input=req.body.identity&&typeof req.body.identity==='object'?req.body.identity:{},identity={};
+  const savedFields=safeJson(room.form_fields_json,defaultIdentityFields),fields=savedFields.length?savedFields:defaultIdentityFields,input=req.body.identity&&typeof req.body.identity==='object'?req.body.identity:{},identity={};
   for(const field of fields){
    const value=cleanText(input[field.key],field.type==='textarea'?3000:500);
    if(field.required&&!value)throw new Error(`${field.label} wajib diisi.`);
