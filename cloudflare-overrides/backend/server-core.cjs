@@ -412,7 +412,7 @@ function validateQuestions(items){
    if(type==='mcq_auto'){
     const correctIndex=Number(q.correctIndex),points=Number(q.points);
     if(q.correctIndex===null||q.correctIndex===undefined||q.correctIndex===''||!Number.isInteger(correctIndex)||correctIndex<0||correctIndex>=options.length)throw new Error(`Pilih kunci jawaban untuk soal nomor ${i+1}.`);
-    if(!Number.isFinite(points)||points<=0||points>100)throw new Error(`Poin soal nomor ${i+1} harus lebih dari 0 dan maksimal 100.`);
+    if(!Number.isFinite(points)||points<=0||points>1000)throw new Error(`Poin soal nomor ${i+1} harus lebih dari 0 dan maksimal 1000.`);
     return {id,type,text,options,correctIndex,points};
    }
    const maxPoints=Number(q.maxPoints||q.points||10);
