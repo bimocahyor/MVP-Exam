@@ -1,92 +1,91 @@
 # ExamGuard — Platform Ujian Daring Dua Peran
 
-ExamGuard memisahkan akses **Admin** dan **Peserta**. Frontend disajikan melalui GitHub Pages, sedangkan autentikasi, soal, room, jawaban, pelanggaran, dan nilai diproses oleh API Node.js. Konfigurasi Render saat ini diarahkan ke paket **Free** tanpa persistent disk; SQLite disimpan pada filesystem sementara.
+ExamGuard menyediakan portal Admin dan Peserta. Admin dapat mengelola mahasiswa, bank soal, ujian, room, jadwal, penugasan, jawaban, hasil, penilaian manual, umpan balik, dan ekspor CSV. Peserta hanya melihat ujian yang ditugaskan kepada akunnya.
 
-## Portal
+## Hosting gratis
 
-- Peserta: `https://bimocahyor.github.io/MVP-Exam/`
-- Admin: `https://bimocahyor.github.io/MVP-Exam/admin.html`
+Deployment sasaran adalah **Cloudflare Workers Free + SQLite-backed Durable Objects**. Database Durable Objects bersifat persisten dan tidak bergantung pada filesystem sementara. Kuota SQLite Free adalah 5 GB total per akun; sasaran 2 GB berada di bawah kuota itu. Kuota harian utama: 100.000 request Durable Object, 5 juta baris SQL dibaca, dan 100.000 baris SQL ditulis. Kuota bukan tanpa batas; operasi dapat ditolak ketika batas gratis terlampaui.
 
-Alamat di atas menjadi aktif setelah GitHub Pages diaktifkan dan workflow deployment berhasil.
+Dokumentasi resmi:
+- https://developers.cloudflare.com/durable-objects/platform/pricing/
+- https://developers.cloudflare.com/durable-objects/platform/limits/
 
-## Fitur peserta
+## Akun admin
 
-- Login memakai NIM/kode mahasiswa dan kata sandi yang dibuat admin.
-- Hanya melihat room ujian yang ditugaskan ke akunnya.
-- Mengerjakan soal pilihan ganda dengan timer, navigasi nomor soal, dan penyimpanan jawaban ke server.
-- Mendapat pencatatan indikator pelanggaran sesuai konfigurasi room.
-- Melihat hasil ujian, nilai akhir, dan catatan admin untuk dirinya sendiri.
+- Username: `cassruinsgd`
+- Password: dikelola sebagai secret `EXAMGUARD_ADMIN_PASSWORD` di GitHub Actions dan dipasang ke Worker sebagai `ADMIN_PASSWORD`.
+- Jangan menyimpan password, API token, atau kredensial peserta di source code atau commit.
 
-## Fitur admin
+Akun admin dibuat saat database pertama kali diinisialisasi. Pastikan ketiga GitHub Secrets di bagian deployment sudah tersedia sebelum menjalankan workflow.
 
-- Login admin yang terpisah dari akun mahasiswa.
-- Membuat dan mengedit paket ujian pilihan ganda beserta opsi dan kunci jawaban.
-- Menambah mahasiswa, impor CSV, mengatur tag/penanda kelas, menonaktifkan akun, dan reset kata sandi.
-- Membuat room dengan jadwal, durasi, paket ujian, serta daftar peserta yang ditugaskan.
-- Membuka dan menutup room ujian.
-- Melihat jawaban setiap mahasiswa, skor otomatis, indikasi pelanggaran, dan status sesi.
-- Memberikan nilai akhir manual dan catatan/umpan balik.
-- Mengekspor seluruh hasil ke CSV agar dapat dibuka atau diimpor ke Google Sheets.
+## Siapkan dan deploy
 
-## Struktur source
+### 1. Akun Cloudflare Free
 
-Source code lengkap disimpan sebagai arsip terkompresi di `source/examguard-v2/` dalam delapan bagian Base64. Workflow memeriksa SHA-256 sebelum mengekstrak paket. Untuk mengekstrak secara manual:
+1. Masuk/buat akun di https://dash.cloudflare.com/.
+2. Tetap gunakan paket Workers **Free**. Jangan mengaktifkan paket berbayar.
+3. Catat Account ID dari halaman Overview akun Cloudflare.
+4. Buat API Token khusus deployment dari Account API Tokens. Berikan izin **Workers Admin** untuk akun tersebut. Jangan menggunakan Global API Key.
+
+### 2. Simpan tiga GitHub Actions Secrets
+
+Di repository ini, buka **Settings → Secrets and variables → Actions → New repository secret**, lalu tambahkan:
+
+| Nama secret | Isi |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | API Token Cloudflare |
+| `CLOUDFLARE_ACCOUNT_ID` | Account ID Cloudflare |
+| `EXAMGUARD_ADMIN_PASSWORD` | Password admin yang ingin dipakai (minimal 10 karakter) |
+
+Masukkan token dan password langsung ke kolom Secret. Jangan kirimkan ke chat, jangan buat file .env yang di-commit, dan jangan menaruhnya pada issue publik.
+
+### 3. Jalankan workflow
+
+1. Buka tab **Actions** pada repository.
+2. Pilih **Deploy ExamGuard to Cloudflare**.
+3. Pilih **Run workflow** pada branch `main`.
+4. Workflow akan memeriksa SHA-256 source bundle, memvalidasi kode, deploy Worker dan frontend, memasang password admin sebagai Cloudflare Secret, kemudian menguji API dan login admin.
+5. Deployment dinyatakan siap hanya jika seluruh langkah sukses.
+
+## Portal setelah deployment
+
+Worker menyajikan UI dan API pada satu domain:
+
+- Peserta: `https://examguard-platform.<subdomain-cloudflare>.workers.dev/`
+- Admin: `https://examguard-platform.<subdomain-cloudflare>.workers.dev/admin.html`
+- Health check: `https://examguard-platform.<subdomain-cloudflare>.workers.dev/api/health`
+
+Ganti subdomain dengan URL aktual yang dicetak workflow. Alamat GitHub Pages yang lama adalah salinan frontend statis, bukan portal produksi yang terhubung ke backend.
+
+## Alur penggunaan admin
+
+1. Login dengan username `cassruinsgd` dan password dari Secret.
+2. Tambahkan peserta satu per satu atau impor CSV.
+3. Buat paket ujian, pertanyaan, opsi, kunci jawaban, dan bobot nilai di **Bank soal & ujian**.
+4. Buat **Room ujian**, tetapkan jadwal, durasi, paket soal, dan peserta yang berhak masuk.
+5. Buka room ketika ujian siap.
+6. Periksa jawaban peserta di **Hasil & penilaian**, berikan nilai manual atau umpan balik, lalu ekspor CSV untuk Google Sheets.
+
+## Kapasitas, cadangan, dan pengawasan
+
+- Cloudflare Free menyediakan hingga 5 GB penyimpanan SQLite Durable Objects per akun. Batas ini mencukupi target penggunaan 2 GB, tetapi kuota akun dapat dipakai bersama oleh produk lain.
+- Pantau pemakaian request, durasi komputasi, baris SQL, dan ukuran storage dari dashboard Cloudflare.
+- Ekspor hasil ujian secara berkala dan simpan backup di tempat terpisah. Batas gratis bukan pengganti prosedur backup.
+- Heartbeat, fullscreen, dan perubahan visibilitas halaman adalah indikator yang dapat dicatat, bukan bukti pasti kecurangan atau penguncian perangkat.
+- CSV bisa dibuka di Google Sheets; sinkronisasi langsung melalui Google Sheets API belum diaktifkan.
+- Uji login, penugasan room, autosave jawaban, timer, hasil, reset, penilaian, dan ekspor sebelum ujian resmi.
+
+## Pengembangan lokal
 
 ```bash
-cat source/examguard-v2/part*.b64 | tr -d '\\n' | base64 --decode > examguard-v2.tar.gz
-tar -xzf examguard-v2.tar.gz
+npm install
+npm run dev
 ```
 
-Folder hasil ekstraksi bernama `ExamGuard-Update/` dan berisi frontend, backend, konfigurasi, serta dokumentasi pengembangan.
+Validasi bundel:
 
-## 1. Aktivasi GitHub Pages
+```bash
+npm run check
+```
 
-Ini perlu dilakukan satu kali oleh pemilik repository:
-
-1. Buka **Settings → Pages**.
-2. Pada bagian **Build and deployment → Source**, pilih **GitHub Actions** lalu simpan.
-3. Periksa tab **Actions** sampai workflow **Deploy ExamGuard to GitHub Pages** selesai dengan status sukses.
-
-Workflow Pages membangun frontend dari source archive yang telah diverifikasi. Portal admin berada pada `/admin.html`.
-
-## 2. Deploy backend ke Render
-
-1. Buat layanan **Blueprint** di Render dari repository ini, menggunakan file `render.yaml` pada root.
-2. Pada environment variables layanan, isi `ADMIN_PASSWORD` dengan kata sandi admin yang unik dan kuat (minimal 10 karakter). Jangan menaruh password ini di file publik.
-3. Pastikan persistent disk terpasang di `/var/data`; database SQLite menyimpan akun, room, soal, sesi, hasil, dan penilaian.
-4. Tunggu backend berstatus live dan periksa `https://NAMA-SERVICE.onrender.com/api/health`. Respons seharusnya menyatakan `ok: true`.
-
-Username admin adalah `cassruinsgd`. Kata sandi admin harus disimpan sebagai secret pada environment variable `ADMIN_PASSWORD` di layanan hosting, bukan di repository.
-
-## 3. Hubungkan frontend ke backend
-
-Setelah Render memberikan URL publik HTTPS:
-
-1. Buka file root `examguard-config.js`.
-2. Isi `API_BASE_URL` dengan URL backend Render, misalnya `https://examguard-api.onrender.com` (gunakan URL layanan Anda yang sebenarnya).
-3. Commit perubahan tersebut ke branch utama.
-4. Tunggu workflow Pages selesai dengan status sukses, lalu uji login admin dan peserta.
-
-Jangan menggunakan portal untuk ujian sebelum kedua layanan berjalan dan API sudah tersambung.
-
-## 4. Penggunaan pertama
-
-1. Login ke portal admin dengan username `admin` dan password dari `ADMIN_PASSWORD`.
-2. Buka **Data mahasiswa**, tambahkan mahasiswa satu per satu atau impor CSV. Kolom yang didukung: `studentCode,studentName,password,tags`.
-3. Jika password CSV dikosongkan, sistem membuat password awal acak dan menampilkannya setelah proses impor. Bagikan setiap kredensial melalui kanal privat. File ekspor roster tidak mengungkap password.
-4. Buka **Bank soal & ujian**, buat ujian, tambahkan pertanyaan, opsi, dan kunci jawaban.
-5. Buka **Room ujian**, pilih paket ujian, atur jadwal/durasi, kemudian tentukan mahasiswa yang berhak masuk.
-6. Buka room ketika ujian siap. Mahasiswa login dari portal peserta.
-7. Setelah sesi selesai, buka **Hasil & penilaian** untuk memeriksa jawaban, memberi nilai akhir dan catatan, atau mengekspor CSV untuk Google Sheets.
-
-## Catatan penting paket gratis\n\nRender Free menidurkan layanan web setelah 15 menit tanpa trafik masuk; permintaan berikutnya dapat membutuhkan sekitar satu menit untuk membangunkan layanan. Filesystem layanan bersifat sementara dan dapat dihapus saat spin down, restart, atau deploy ulang. Karena database ExamGuard saat ini masih SQLite lokal, akun peserta, room, jawaban, dan nilai dapat hilang pada kejadian tersebut. Mode ini hanya cocok untuk demonstrasi dan uji coba teknis, **bukan untuk ujian resmi atau penyimpanan nilai yang harus permanen**. Render Free juga tidak menyediakan persistent disk; database gratis Render Postgres memiliki masa berlaku 30 hari.\n\nPada 23 Desember 2026, upaya pembuatan layanan Free di workspace Render yang terhubung dikembalikan dengan pesan `Payment information is required`. Tidak ada layanan API yang berhasil dibuat. Jangan memilih paket berbayar hanya untuk melewati pesan tersebut.\n\n## Pengawasan dan keterbatasan
-
-Fullscreen, perubahan visibilitas halaman, dan heartbeat merupakan indikator yang dapat dicatat browser, bukan bukti pasti kecurangan. Website biasa tidak dapat mengunci seluruh perangkat, mencegah tombol Home, notifikasi, screenshot, membuka semua aplikasi lain, atau mematikan ponsel. Internet yang terputus juga dapat terlihat seperti browser ditutup. Untuk ujian berisiko tinggi, gunakan Safe Exam Browser pada perangkat yang didukung atau kiosk/MDM institusi, serta siapkan prosedur keberatan dan pemulihan bila terjadi gangguan teknis.
-
-## Keamanan dan operasional
-
-- Jangan menyimpan password admin, token, atau data rahasia mahasiswa ke repository publik.
-- Gunakan HTTPS, password unik, dan akses admin terbatas. Pada konfigurasi Free saat ini, database lokal tidak persisten.
-- Uji login, penugasan room, penyimpanan jawaban, timer, sanksi, penilaian manual, dan ekspor sebelum ujian yang sebenarnya.
-- CSV adalah ekspor manual; sinkronisasi langsung ke Google Sheets melalui OAuth/Google API belum diaktifkan.
-- Jika `API_BASE_URL` kosong atau backend tidak tersedia, portal tidak dapat digunakan sebagai sistem ujian produksi.
+Source backend, adapter SQLite Durable Objects, konfigurasi Wrangler, dan frontend lengkap berada di root setelah workflow mengekstrak source archive. Jangan pernah commit file secret lokal.
