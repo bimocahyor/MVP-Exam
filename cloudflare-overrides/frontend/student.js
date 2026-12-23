@@ -161,7 +161,7 @@ async function finishSession(auto=false){
   const manual=state.exam.questions.some(q=>q.type==='mcq_manual'||q.type==='essay_short'||q.type==='essay_long');
   $('finalTitle').textContent=auto?'Waktu ujian habis':'Jawaban berhasil dikumpulkan';
   $('finalMessage').textContent='Jawaban Anda sudah tersimpan. '+(manual?'Sebagian atau seluruh jawaban akan diperiksa dan dinilai oleh dosen.':'Skor pilihan ganda dihitung otomatis.');
-  $('finalScore').textContent=d.result.score==null?'Menunggu':Number(d.result.score).toFixed(2);
+  $('finalScore').textContent=d.result.objectiveMaxPoints?Number(d.result.objectiveEarnedPoints||0)+' / '+Number(d.result.objectiveMaxPoints)+' poin':(d.result.score==null?'Menunggu':Number(d.result.score).toFixed(2));
   $('resultNote').textContent='Hasil akhir akan diinformasikan melalui kontak yang Anda cantumkan setelah dosen menyelesaikan penilaian.';
   showView('resultView');sessionStorage.removeItem(TOKEN_KEY);sessionStorage.removeItem(ROOM_KEY);
   if(document.fullscreenElement){try{await document.exitFullscreen();}catch{}}
