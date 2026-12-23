@@ -65,54 +65,160 @@ $('refreshAll').addEventListener('click',()=>loadAll().then(()=>toast('Data dipe
 
 // Question builder: auto MCQ, lecturer-marked MCQ, short essay, long essay.
 const typeLabels={mcq_auto:'Pilihan ganda · nilai otomatis',mcq_manual:'Pilihan ganda · dinilai dosen',essay_short:'Esai pendek',essay_long:'Esai panjang'};
-function addQuestion(data={}){
+function readQuestion(wrap){
+ const type=wrap.querySelector('.q-type').value,opts=[...wrap.querySelectorAll('.q-option')].map(x=>x.value);
+ const correct=wrap.querySelector('.q-correct')?.value??'';
+ return {id:wrap.dataset.qid,text:wrap.querySelector('.q-text').value,type,options:opts,correctIndex:correct===''?null:Number(correct),points:Number(wrap.querySelector('.q-points')?.value||0),maxPoints:Number(wrap.querySelector('.q-maxpoints')?.value||wrap.querySelector('.q-points')?.value||10)};
+}
+function createQuestionNode(data={}){
  const wrap=document.createElement('article');wrap.className='question-block';wrap.dataset.qid=data.id||('q-'+crypto.randomUUID());
  const type=data.type==='mcq'?'mcq_auto':(data.type||'mcq_auto');
  const options=Array.isArray(data.options)&&data.options.length?data.options.slice():['','','',''];
  drawQuestion(wrap,{...data,type,options});
- $('questionBuilder').append(wrap);refreshQuestionOrder();
+ return wrap;
+}
+function addQuestion(data={},settings={}){
+ const wrap=createQuestionNode(data);$('questionBuilder').append(wrap);refreshQuestionOrder();
+ if(!settings.skipDistribute&&$('autoDistributePoints')?.checked)distributePoints();
+ else updatePointsSummary();
+ return wrap;
 }
 function refreshQuestionOrder(){[...$('questionBuilder').children].forEach((el,i)=>{const x=el.querySelector('.question-number');if(x)x.textContent='PERTANYAAN '+(i+1);});}
+function duplicateQuestion(wrap){
+ const data=readQuestion(wrap);data.id='q-'+crypto.randomUUID();
+ const clone=createQuestionNode(data);wrap.insertAdjacentElement('afterend',clone);refreshQuestionOrder();
+ $('autoDistributePoints').checked=false;updatePointsSummary();
+ toast('Pertanyaan diduplikat dengan pilihan, kunci, jenis, dan bobot yang sama. Pembagian poin otomatis dimatikan agar bobot duplikat tetap sama.');
+}
 function drawQuestion(wrap,data){
  const type=data.type||'mcq_auto',options=(data.options||[]).slice(),isMcq=type==='mcq_auto'||type==='mcq_manual',isAuto=type==='mcq_auto';
- wrap.innerHTML='<div class="question-head"><strong class="question-number"></strong><select class="q-type" aria-label="Jenis pertanyaan">'+Object.entries(typeLabels).map(([k,v])=>'<option value="'+k+'" '+(type===k?'selected':'')+'>'+v+'</option>').join('')+'</select><button type="button" class="remove-question">Hapus ×</button></div>'+
+ const currentPoint=Number(data.points??data.maxPoints??10);
+ wrap.innerHTML='<div class="question-head"><strong class="question-number"></strong><select class="q-type" aria-label="Jenis pertanyaan">'+Object.entries(typeLabels).map(([k,v])=>'<option value="'+k+'" '+(type===k?'selected':'')+'>'+v+'</option>').join('')+'</select><button type="button" class="button light duplicate-question">Duplikat</button><button type="button" class="remove-question">Hapus ×</button></div>'+
  '<textarea class="q-text" maxlength="3000" placeholder="Tulis pertanyaan di sini…">'+esc(data.text||'')+'</textarea>'+
- '<div class="q-options-area"></div><div class="q-settings-area"></div><p class="q-hint">'+(isAuto?'Kunci jawaban dan poin dinilai otomatis ketika peserta mengumpulkan jawaban.':type==='mcq_manual'?'Jawaban peserta akan ditampilkan kepada dosen. Tidak ada kunci jawaban maupun poin otomatis.':type==='essay_short'?'Peserta menjawab dengan teks singkat. Dosen memeriksa dan memberi nilai.':'Peserta menjawab dengan uraian panjang. Dosen memeriksa dan memberi nilai.')+'</p>';
+ '<div class="q-options-area"></div><div class="q-settings-area"></div><p class="q-hint">'+(isAuto?'Pilih kunci jawaban. Jika benar peserta memperoleh poin yang ditentukan; jika salah atau kosong memperoleh 0.':type==='mcq_manual'?'Tidak ada kunci otomatis. Dosen memeriksa pilihan peserta dan menentukan nilainya.':type==='essay_short'?'Peserta menjawab dengan teks singkat. Dosen memeriksa dan memberi nilai.':'Peserta menjawab dengan uraian panjang. Dosen memeriksa dan memberi nilai.')+'</p>';
  const optionsArea=wrap.querySelector('.q-options-area'),settings=wrap.querySelector('.q-settings-area');
  if(isMcq){
   optionsArea.innerHTML='<div class="q-option-list">'+options.map((o,i)=>'<div class="option-row"><b>'+String.fromCharCode(65+i)+'</b><input class="q-option" maxlength="600" placeholder="Pilihan '+String.fromCharCode(65+i)+'" value="'+esc(o)+'"><button type="button" class="remove-option" data-index="'+i+'" title="Hapus opsi">×</button></div>').join('')+'</div><div class="option-actions"><button type="button" class="button light add-option" '+(options.length>=8?'disabled':'')+'>＋ Tambah opsi</button></div>';
   if(isAuto){
-   settings.innerHTML='<div class="q-settings"><label>Kunci jawaban<select class="q-correct">'+options.map((o,i)=>'<option value="'+i+'" '+(Number(data.correctIndex||0)===i?'selected':'')+'>Pilihan '+String.fromCharCode(65+i)+'</option>').join('')+'</select></label><label>Poin jika benar<input class="q-points" type="number" min="1" max="100" value="'+esc(data.points??10)+'"></label></div>';
+   const selected=data.correctIndex===null||data.correctIndex===undefined?'':String(data.correctIndex);
+   settings.innerHTML='<div class="q-settings"><label>Kunci jawaban<select class="q-correct"><option value="">Pilih kunci jawaban</option>'+options.map((o,i)=>'<option value="'+i+'" '+(selected===String(i)?'selected':'')+'>Pilihan '+String.fromCharCode(65+i)+'</option>').join('')+'</select></label><label>Poin jika benar<input class="q-points" type="number" min="1" max="1000" step="1" value="'+esc(data.points??currentPoint)+'"></label></div>';
   }else{
-   settings.innerHTML='<div class="q-settings"><p class="q-hint" style="grid-column:1/-1">Penilaian manual: dosen menentukan skor berdasarkan jawaban peserta pada lembar penilaian.</p></div>';
+   settings.innerHTML='<div class="q-settings"><label>Bobot maksimal untuk dosen<input class="q-maxpoints" type="number" min="0.01" max="1000" step="0.01" value="'+esc(data.maxPoints??currentPoint)+'"></label><p class="q-hint">Poin ini menjadi batas tertinggi saat dosen memberi nilai manual.</p></div>';
   }
-  wrap.querySelectorAll('.q-option').forEach(i=>i.addEventListener('input',()=>{const sel=wrap.querySelector('.q-correct');if(sel){const idx=sel.value;sel.options[idx].text='Pilihan '+String.fromCharCode(65+Number(idx));}}));
-  wrap.querySelector('.add-option').addEventListener('click',()=>{const vals=[...wrap.querySelectorAll('.q-option')].map(x=>x.value),current={...data,text:wrap.querySelector('.q-text').value,type:wrap.querySelector('.q-type').value,options:vals,correctIndex:Number(wrap.querySelector('.q-correct')?.value??data.correctIndex??0),points:Number(wrap.querySelector('.q-points')?.value??data.points??10)};if(vals.length<8){vals.push('');drawQuestion(wrap,{...current,options:vals});}});
-  wrap.querySelectorAll('.remove-option').forEach(b=>b.addEventListener('click',()=>{const vals=[...wrap.querySelectorAll('.q-option')].map(x=>x.value),removeIndex=Number(b.dataset.index),currentCorrect=Number(wrap.querySelector('.q-correct')?.value??data.correctIndex??0),current={...data,text:wrap.querySelector('.q-text').value,type:wrap.querySelector('.q-type').value,points:Number(wrap.querySelector('.q-points')?.value??data.points??10)};if(vals.length<=2){toast('Pilihan ganda membutuhkan minimal dua opsi.');return;}vals.splice(removeIndex,1);const nextCorrect=currentCorrect===removeIndex?0:(currentCorrect>removeIndex?currentCorrect-1:currentCorrect);drawQuestion(wrap,{...current,options:vals,correctIndex:Math.min(nextCorrect,vals.length-1)});}));
+  wrap.querySelector('.add-option').addEventListener('click',()=>{const current=readQuestion(wrap),vals=current.options;if(vals.length<8){vals.push('');drawQuestion(wrap,{...current,options:vals});}});
+  wrap.querySelectorAll('.remove-option').forEach(b=>b.addEventListener('click',()=>{const current=readQuestion(wrap),vals=current.options,removeIndex=Number(b.dataset.index);if(vals.length<=2){toast('Pilihan ganda membutuhkan minimal dua opsi.');return;}vals.splice(removeIndex,1);if(current.correctIndex===removeIndex)current.correctIndex=null;else if(current.correctIndex>removeIndex)current.correctIndex-=1;drawQuestion(wrap,{...current,options:vals});}));
+ }else{
+  settings.innerHTML='<div class="q-settings"><label>Bobot maksimal untuk dosen<input class="q-maxpoints" type="number" min="0.01" max="1000" step="0.01" value="'+esc(data.maxPoints??currentPoint)+'"></label><p class="q-hint">Dosen akan menentukan nilai sampai bobot maksimal ini.</p></div>';
  }
  wrap.querySelector('.q-type').addEventListener('change',e=>{
-  const vals=[...wrap.querySelectorAll('.q-option')].map(x=>x.value);
-  drawQuestion(wrap,{...data,type:e.target.value,text:wrap.querySelector('.q-text')?.value||data.text,options:vals.length?vals:['','','',''],correctIndex:Number(wrap.querySelector('.q-correct')?.value??data.correctIndex??0),points:Number(wrap.querySelector('.q-points')?.value??data.points??10)});
+  const current=readQuestion(wrap);drawQuestion(wrap,{...current,type:e.target.value});
+  if($('autoDistributePoints').checked)distributePoints();
  });
- wrap.querySelector('.remove-question').addEventListener('click',()=>{wrap.remove();refreshQuestionOrder();});
+ wrap.querySelector('.duplicate-question').addEventListener('click',()=>duplicateQuestion(wrap));
+ wrap.querySelector('.remove-question').addEventListener('click',()=>{wrap.remove();refreshQuestionOrder();if($('autoDistributePoints').checked)distributePoints();else updatePointsSummary();});
+}
+function updatePointsSummary(){
+ if(!$('pointsSummary'))return;
+ const total=[...$('questionBuilder').children].reduce((sum,w)=>{const q=readQuestion(w);return sum+(q.type==='mcq_auto'?q.points:q.maxPoints);},0);
+ const target=Number($('examTotalPoints').value)||0;
+ $('pointsSummary').textContent='Total bobot soal: '+Number(total.toFixed(2))+' / '+target+' poin'+(Math.abs(total-target)>0.001?' · belum sama dengan target':' · sesuai target');
+}
+function distributePoints(){
+ const rows=[...$('questionBuilder').children],total=Math.max(1,Math.round(Number($('examTotalPoints').value)||100));
+ if(!rows.length){updatePointsSummary();return;}
+ const base=Math.floor(total/rows.length),remainder=total%rows.length;
+ rows.forEach((wrap,i)=>{
+  const value=base+(i<remainder?1:0),type=wrap.querySelector('.q-type').value;
+  const field=type==='mcq_auto'?wrap.querySelector('.q-points'):wrap.querySelector('.q-maxpoints');
+  if(field)field.value=String(value);
+ });
+ updatePointsSummary();
 }
 $('addQuestion').addEventListener('click',()=>addQuestion());
+$('distributePoints').addEventListener('click',()=>{distributePoints();toast('Total poin dibagikan ke semua pertanyaan.');});
+$('examTotalPoints').addEventListener('input',()=>{if($('autoDistributePoints').checked)distributePoints();else updatePointsSummary();});
+$('autoDistributePoints').addEventListener('change',()=>{if($('autoDistributePoints').checked)distributePoints();else updatePointsSummary();});
 function clearExamForm(){
- $('examForm').reset();$('editExamId').value='';$('examDuration').value=60;$('examPenalty').value='block';$('examPenaltyPoints').value=5;$('examMaxViolations').value=3;$('examBlockMinutes').value=60;
+ $('examForm').reset();$('editExamId').value='';$('examDuration').value=60;$('examPenalty').value='block';$('examPenaltyPoints').value=5;$('examMaxViolations').value=3;$('examBlockMinutes').value=60;$('examTotalPoints').value=100;$('autoDistributePoints').checked=true;$('randomizeQuestions').checked=false;
  $('questionBuilder').innerHTML='';$('examFormTitle').textContent='Buat paket ujian baru';$('saveExamButton').textContent='Simpan paket ujian';feedback('examFeedback','');addQuestion();
 }
 function getExamPayload(){
  const questions=[...$('questionBuilder').children].map(w=>{
-  const type=w.querySelector('.q-type').value;
-  const base={id:w.dataset.qid,text:w.querySelector('.q-text').value.trim(),type};
-  if(type==='mcq_auto'||type==='mcq_manual'){
-   base.options=[...w.querySelectorAll('.q-option')].map(x=>x.value.trim());
-   if(type==='mcq_auto'){base.correctIndex=Number(w.querySelector('.q-correct').value);base.points=Number(w.querySelector('.q-points').value);}
-  }
+  const q=readQuestion(w),base={id:q.id,text:q.text.trim(),type:q.type};
+  if(q.type==='mcq_auto'||q.type==='mcq_manual'){
+   base.options=q.options.map(x=>x.trim());
+   if(q.type==='mcq_auto'){base.correctIndex:q.correctIndex;base.points=q.points;}
+   else base.maxPoints=q.maxPoints;
+  }else base.maxPoints=q.maxPoints;
   return base;
  });
- return {title:$('examTitle').value.trim(),durationMinutes:Number($('examDuration').value),penaltyMode:$('examPenalty').value,penaltyPoints:Number($('examPenaltyPoints').value),maxViolations:Number($('examMaxViolations').value),blockMinutes:Number($('examBlockMinutes').value),questions};
+ return {title:$('examTitle').value.trim(),durationMinutes:Number($('examDuration').value),penaltyMode:$('examPenalty').value,penaltyPoints:Number($('examPenaltyPoints').value),maxViolations:Number($('examMaxViolations').value),blockMinutes:Number($('examBlockMinutes').value),randomizeQuestions:$('randomizeQuestions').checked,totalPoints:Number($('examTotalPoints').value),questions};
 }
+async function loadScript(src,globalName){
+ if(window[globalName])return window[globalName];
+ await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>reject(new Error('Library pembaca dokumen tidak dapat dimuat. Periksa koneksi internet.'));document.head.appendChild(s);});
+ if(!window[globalName])throw new Error('Library pembaca dokumen tidak tersedia.');return window[globalName];
+}
+function parseImportedText(source){
+ const lines=String(source||'').replace(/\r/g,'\n').replace(/\u00a0/g,' ').split('\n').map(x=>x.trim()).filter(Boolean);
+ const items=[];let current=null,lastOption=-1;
+ const startQuestion=(text)=>{if(current&&(current.text.trim()||current.options.length))items.push(current);current={text:text||'',options:[],correctIndex:null};lastOption=-1;};
+ for(const line of lines){
+  if(/^(?:halaman\s+\d+|page\s+\d+)$/i.test(line))continue;
+  const key=line.match(/^(?:kunci(?:\s+jawaban)?|jawaban(?:\s+benar)?|answer(?:\s+key)?)\s*[:=\-]\s*([a-h])\b/i);
+  if(key&&current){current.correctIndex=key[1].toUpperCase().charCodeAt(0)-65;lastOption=-1;continue;}
+  const numbered=line.match(/^(?:soal\s*)?(\d{1,3})[.)]\s*(.*)$/i);
+  if(numbered){startQuestion(numbered[2]);continue;}
+  const option=line.match(/^([A-H])[.)\:]\s*(.*)$/i);
+  if(option){
+   if(!current)startQuestion('');
+   const index=option[1].toUpperCase().charCodeAt(0)-65;
+   current.options[index]=option[2].trim();lastOption=index;continue;
+  }
+  if(!current)startQuestion(line);
+  else if(lastOption>=0)current.options[lastOption]=(current.options[lastOption]+' '+line).trim();
+  else current.text=(current.text+' '+line).trim();
+ }
+ if(current&&(current.text.trim()||current.options.length))items.push(current);
+ return items.filter(q=>q.text.trim()||q.options.filter(Boolean).length).map(q=>{
+  const options=q.options.map(x=>String(x||'').trim()).filter(Boolean);
+  const validKey=Number.isInteger(q.correctIndex)&&q.correctIndex>=0&&q.correctIndex<options.length;
+  return {id:'q-'+crypto.randomUUID(),text:q.text.trim(),type:options.length>=2?'mcq_auto':'essay_long',options,correctIndex:validKey?q.correctIndex:null,points:10,maxPoints:10};
+ });
+}
+async function extractQuestionFile(file){
+ const ext=file.name.split('.').pop().toLowerCase();
+ if(['txt','md'].includes(ext))return await file.text();
+ if(ext==='docx'){
+  const mammoth=await loadScript('https://cdn.jsdelivr.net/npm/mammoth@1.9.0/mammoth.browser.min.js','mammoth');
+  const result=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});return result.value||'';
+ }
+ if(ext==='pdf'){
+  const pdfjs=await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js','pdfjsLib');
+  pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise,all=[];
+  for(let p=1;p<=pdf.numPages;p++){const page=await pdf.getPage(p),content=await page.getTextContent(),rows=new Map();for(const item of content.items){const y=Math.round(item.transform?.[5]||0);rows.set(y,(rows.get(y)||'')+item.str+' ');}all.push([...rows.entries()].sort((a,b)=>b[0]-a[0]).map(x=>x[1].trim()).join('\n'));}
+  return all.join('\n');
+ }
+ throw new Error('Format belum didukung. Gunakan Word .docx, PDF, atau TXT/Markdown. File .doc lama belum didukung.');
+}
+$('importQuestions').addEventListener('click',async()=>{
+ const file=$('questionFile').files[0];feedback('importFeedback','');
+ if(!file){feedback('importFeedback','Pilih file soal terlebih dahulu.');return;}
+ $('importQuestions').disabled=true;$('importQuestions').textContent='Membaca dokumen…';
+ try{
+  const text=await extractQuestionFile(file),questions=parseImportedText(text);
+  if(!questions.length)throw new Error('Soal tidak terdeteksi. Gunakan format nomor soal (1.), pilihan A. sampai H., dan pisahkan pertanyaan dengan nomor.');
+  questions.forEach(q=>addQuestion(q,{skipDistribute:true}));
+  if($('autoDistributePoints').checked)distributePoints();else updatePointsSummary();
+  const missing=questions.filter(q=>q.type==='mcq_auto'&&q.correctIndex===null).length;
+  feedback('importFeedback',questions.length+' soal berhasil dimasukkan ke paket. '+(missing?missing+' soal pilihan ganda belum memiliki kunci yang terdeteksi; pilih kunci jawaban secara manual.':'Periksa kembali teks dan kunci sebelum menyimpan.'),false);
+  $('questionFile').value='';
+  $('questionBuilder').scrollIntoView({behavior:'smooth',block:'start'});
+ }catch(e){feedback('importFeedback',e.message);}
+ finally{$('importQuestions').disabled=false;$('importQuestions').textContent='Baca & masukkan soal';}
+}
+
 $('examForm').addEventListener('submit',async e=>{
  e.preventDefault();feedback('examFeedback','');const payload=getExamPayload();
  if(!payload.questions.length){feedback('examFeedback','Tambahkan minimal satu pertanyaan.');return;}
