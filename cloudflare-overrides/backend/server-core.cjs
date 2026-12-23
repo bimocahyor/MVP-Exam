@@ -243,7 +243,7 @@ function validRoomTime(room) {
 app.get('/api/public/rooms/:roomCode',(req,res)=>{
  const room=roomByCode(req.params.roomCode);
  if(!room)return res.status(404).json({error:'Kode room tidak ditemukan.'});
- const fields=safeJson(room.form_fields_json,defaultIdentityFields);
+ const storedFields=safeJson(room.form_fields_json,defaultIdentityFields),fields=storedFields.length?storedFields:defaultIdentityFields;
  res.json({room:{roomCode:room.room_code,title:room.title,examTitle:room.exam_title,status:room.status,startsAt:room.starts_at,endsAt:room.ends_at,durationMinutes:room.duration_minutes},formFields:fields,accessMessage:validRoomTime(room)});
 });
 app.post('/api/public/rooms/:roomCode/register',(req,res)=>{
@@ -311,8 +311,8 @@ app.post('/api/rooms/:roomCode/start',participantOnly,(req,res)=>{
   const refreshed=getSession(previous.id);
   if (refreshed.status==='active') {
    db.prepare('UPDATE sessions SET last_heartbeat=?,leave_recorded=0,hidden_at=0 WHERE id=?').run(now(),previous.id);
-   const saved=db.prepare('SELECT question_id,answer_index FROM answers WHERE session_id=?').all(previous.id);
-   return res.json({session:sessionView(getSession(previous.id)),exam:{id:room.exam_id,title:room.exam_title,durationMinutes:room.duration_minutes,questions:sendQuestions(safeJson(refreshed.questions_json,[]))},answers:Object.fromEntries(saved.map(a=>[a.question_id,a.answer_index])),resumed:true});
+   const saved=db.prepare('SELECT question_id,answer_index,answer_text FROM answers WHERE session_id=?').all(previous.id);
+   return res.json({session:sessionView(getSession(previous.id)),exam:{id:room.exam_id,title:room.exam_title,durationMinutes:room.duration_minutes,questions:sendQuestions(safeJson(refreshed.questions_json,[]))},answers:Object.fromEntries(saved.map(a=>[a.question_id,a.answer_index===-1?(a.answer_text||''):a.answer_index])),resumed:true});
   }
   if (['completed','terminated','suspended'].includes(refreshed.status)) return res.status(409).json({error:'Anda sudah memulai atau menyelesaikan ujian pada room ini. Hubungi admin untuk pembukaan ulang.'});
  }
@@ -433,7 +433,7 @@ app.patch('/api/admin/participants/:id',adminOnly,(req,res)=>{
 });
 app.get('/api/admin/rooms',adminOnly,(_req,res)=>{
  const rows=db.prepare(`SELECT r.*,e.title AS exam_title,(SELECT COUNT(*) FROM room_participants rp WHERE rp.room_id=r.id) AS participant_count,(SELECT COUNT(*) FROM sessions s WHERE s.room_id=r.id) AS session_count FROM rooms r JOIN exams e ON e.id=r.exam_id ORDER BY r.created_at DESC`).all();
- res.json({rooms:rows.map(r=>({id:r.id,roomCode:r.room_code,title:r.title,examId:r.exam_id,examTitle:r.exam_title,startsAt:r.starts_at,endsAt:r.ends_at,durationMinutes:r.duration_minutes,status:r.status,participantCount:r.participant_count,sessionCount:r.session_count,formFields:safeJson(r.form_fields_json,defaultIdentityFields)}))});
+ res.json({rooms:rows.map(r=>({id:r.id,roomCode:r.room_code,title:r.title,examId:r.exam_id,examTitle:r.exam_title,startsAt:r.starts_at,endsAt:r.ends_at,durationMinutes:r.duration_minutes,status:r.status,participantCount:r.participant_count,sessionCount:r.session_count,formFields:(safeJson(r.form_fields_json,defaultIdentityFields).length?safeJson(r.form_fields_json,defaultIdentityFields):defaultIdentityFields)}))});
 });
 function validateFormFields(items){
  if(!Array.isArray(items)||items.length<1||items.length>20)throw new Error('Formulir identitas harus memiliki 1 sampai 20 kolom.');
