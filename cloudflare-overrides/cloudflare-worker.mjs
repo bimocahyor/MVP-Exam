@@ -6,7 +6,7 @@ import sqliteAdapter from './durable-sqlite.cjs';
 const { createApplication } = serverCore;
 const { createDurableSqlite } = sqliteAdapter;
 const API_PORT = 8788;
-const MAINTENANCE_INTERVAL_MS = 15_000;
+const MAINTENANCE_INTERVAL_MS = 60_000;
 
 export class ExamGuardDatabase extends DurableObject {
   constructor(ctx, env) {
