@@ -3,12 +3,9 @@ services:
     name: examguard-api
     runtime: node
     plan: starter
-    buildCommand: |
-      mkdir -p .examguard-build
-      cat source/v2/*.b64 | tr -d '\\n' | base64 --decode > /tmp/examguard-v2.zip
-      unzip -q /tmp/examguard-v2.zip -d .examguard-build
-      cd .examguard-build/ExamGuard-Update/backend && npm install
-    startCommand: node .examguard-build/ExamGuard-Update/backend/server.js
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
     healthCheckPath: /api/health
     disk:
       name: examguard-data
