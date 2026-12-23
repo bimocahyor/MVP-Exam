@@ -115,6 +115,7 @@ function drawQuestion(wrap,data){
   if($('autoDistributePoints').checked)distributePoints();
  });
  wrap.querySelector('.duplicate-question').addEventListener('click',()=>duplicateQuestion(wrap));
+ wrap.querySelectorAll('.q-points,.q-maxpoints').forEach(field=>field.addEventListener('input',()=>{if($('autoDistributePoints').checked)$('autoDistributePoints').checked=false;updatePointsSummary();}));
  wrap.querySelector('.remove-question').addEventListener('click',()=>{wrap.remove();refreshQuestionOrder();if($('autoDistributePoints').checked)distributePoints();else updatePointsSummary();});
 }
 function updatePointsSummary(){
@@ -341,7 +342,7 @@ async function openReview(id){
     return '<article class="review-question"><h4>'+q.number+'. '+esc(q.text)+'</h4><div class="answer-preview '+(q.hasAnswer?(q.isCorrect?'correct':'wrong'):'')+'">Jawaban peserta: '+esc(answer)+'</div><div class="answer-preview" style="margin-top:7px">Kunci jawaban: '+esc(q.correctAnswer||'—')+' · '+(q.isCorrect?'Benar':'Belum benar')+' · '+q.points+' poin</div></article>';
    }
    const stored=(d.result.manualGrades||[]).find(g=>g.questionId===q.id)||{};
-   return '<article class="review-question"><h4>'+q.number+'. '+esc(q.text)+'</h4><p class="muted small">'+esc(type)+' · Perlu dinilai dosen</p><div class="answer-preview">'+esc(answer)+'</div><div class="review-grade"><label>Skor diperoleh<input class="grade-score" data-qid="'+esc(q.id)+'" type="number" min="0" step="0.01" value="'+esc(stored.score??0)+'"></label><label>Skor maksimal<input class="grade-max" data-qid="'+esc(q.id)+'" type="number" min="0.01" step="0.01" value="'+esc(stored.maxPoints??10)+'"></label><label>Catatan soal<textarea class="grade-note" data-qid="'+esc(q.id)+'" rows="2" maxlength="800" placeholder="Komentar dosen…">'+esc(stored.feedback||'')+'</textarea></label></div></article>';
+   return '<article class="review-question"><h4>'+q.number+'. '+esc(q.text)+'</h4><p class="muted small">'+esc(type)+' · Perlu dinilai dosen</p><div class="answer-preview">'+esc(answer)+'</div><div class="review-grade"><label>Skor diperoleh<input class="grade-score" data-qid="'+esc(q.id)+'" type="number" min="0" step="0.01" value="'+esc(stored.score??0)+'"></label><label>Skor maksimal<input class="grade-max" data-qid="'+esc(q.id)+'" type="number" min="0.01" step="0.01" value="'+esc(stored.maxPoints??q.maxPoints??10)+'"></label><label>Catatan soal<textarea class="grade-note" data-qid="'+esc(q.id)+'" rows="2" maxlength="800" placeholder="Komentar dosen…">'+esc(stored.feedback||'')+'</textarea></label></div></article>';
   }).join('');
   $('reviewPanel').dataset.sessionId=d.result.id;$('reviewPanel').classList.remove('hidden');$('reviewPanel').scrollIntoView({behavior:'smooth',block:'start'});
  }catch(e){toast(e.message);}
