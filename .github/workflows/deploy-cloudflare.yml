@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: examguard-cloudflare-deploy
@@ -169,7 +170,13 @@ jobs:
                 content: encoded
               });
             }
-            core.info('GitHub Pages API configuration is connected.');
+            await github.rest.actions.createWorkflowDispatch({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: 'pages.yml',
+              ref: branch
+            });
+            core.info('GitHub Pages API configuration is connected; Pages deployment was dispatched.');
 
       - name: Print portal URLs
         shell: bash
