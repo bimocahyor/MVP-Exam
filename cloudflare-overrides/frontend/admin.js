@@ -78,7 +78,7 @@ function setActiveQuestion(active){
 }
 function updateQuestionPreview(wrap){
  const preview=wrap.querySelector('.question-preview'),input=wrap.querySelector('.q-text');
- if(preview&&input)preview.textContent=input.value.trim().replace(/\\s+/g,' ').slice(0,150)||'Pertanyaan belum diisi';
+ if(preview&&input)preview.textContent=input.value.trim().replace(/\s+/g,' ').slice(0,150)||'Pertanyaan belum diisi';
 }
 function createQuestionNode(data={}){
  const wrap=document.createElement('article');wrap.className='question-block';wrap.dataset.qid=data.id||('q-'+crypto.randomUUID());
@@ -123,6 +123,7 @@ function drawQuestion(wrap,data){
  }
  wrap.querySelector('.q-type').addEventListener('change',e=>{
   const current=readQuestion(wrap),wasCollapsed=wrap.classList.contains('is-collapsed');drawQuestion(wrap,{...current,type:e.target.value});
+  const toggle=wrap.querySelector('.collapse-question');if(toggle)toggle.textContent=wasCollapsed?'Buka':'Ringkas';
   if(!wasCollapsed)setActiveQuestion(wrap);
   if($('autoDistributePoints').checked)distributePoints();
  });
