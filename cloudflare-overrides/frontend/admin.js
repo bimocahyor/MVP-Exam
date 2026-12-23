@@ -147,7 +147,7 @@ function getExamPayload(){
   const q=readQuestion(w),base={id:q.id,text:q.text.trim(),type:q.type};
   if(q.type==='mcq_auto'||q.type==='mcq_manual'){
    base.options=q.options.map(x=>x.trim());
-   if(q.type==='mcq_auto'){base.correctIndex:q.correctIndex;base.points=q.points;}
+   if(q.type==='mcq_auto'){base.correctIndex=q.correctIndex;base.points=q.points;}
    else base.maxPoints=q.maxPoints;
   }else base.maxPoints=q.maxPoints;
   return base;
@@ -232,7 +232,7 @@ $('cancelExamEdit').addEventListener('click',clearExamForm);
 function renderExams(){
  $('examCount').textContent=state.exams.length+' paket';
  $('examList').innerHTML=state.exams.map(x=>'<article class="list-item"><div><h4>'+esc(x.title)+'</h4><p>'+x.questions.length+' pertanyaan · '+x.durationMinutes+' menit<br>'+x.questions.map(q=>typeLabels[q.type||'mcq_auto']||'Pilihan ganda').filter((v,i,a)=>a.indexOf(v)===i).map(esc).join(' · ')+'</p></div><div class="list-actions"><button class="primary-mini" data-edit-exam="'+x.id+'">Edit</button><button data-delete-exam="'+x.id+'">Hapus</button></div></article>').join('')||'<div class="empty">Belum ada paket ujian. Buat paket pertama Anda.</div>';
- $('examList').querySelectorAll('[data-edit-exam]').forEach(b=>b.addEventListener('click',()=>{const x=state.exams.find(z=>z.id===Number(b.dataset.editExam));if(!x)return;$('editExamId').value=x.id;$('examTitle').value=x.title;$('examDuration').value=x.durationMinutes;$('examPenalty').value=x.penaltyMode;$('examPenaltyPoints').value=x.penaltyPoints;$('examMaxViolations').value=x.maxViolations;$('examBlockMinutes').value=x.blockMinutes;$('questionBuilder').innerHTML='';x.questions.forEach(q=>addQuestion(q));$('examFormTitle').textContent='Edit paket ujian';$('saveExamButton').textContent='Simpan perubahan';nav('exams');window.scrollTo({top:0,behavior:'smooth'});}));
+ $('examList').querySelectorAll('[data-edit-exam]').forEach(b=>b.addEventListener('click',()=>{const x=state.exams.find(z=>z.id===Number(b.dataset.editExam));if(!x)return;$('editExamId').value=x.id;$('examTitle').value=x.title;$('examDuration').value=x.durationMinutes;$('examPenalty').value=x.penaltyMode;$('examPenaltyPoints').value=x.penaltyPoints;$('examMaxViolations').value=x.maxViolations;$('examBlockMinutes').value=x.blockMinutes;$('randomizeQuestions').checked=Boolean(x.randomizeQuestions);$('examTotalPoints').value=x.questions.reduce((sum,q)=>sum+Number(q.type==='mcq_auto'?q.points:(q.maxPoints||q.points||10)),0)||100;$('autoDistributePoints').checked=false;$('questionBuilder').innerHTML='';x.questions.forEach(q=>addQuestion(q,{skipDistribute:true}));updatePointsSummary();$('examFormTitle').textContent='Edit paket ujian';$('saveExamButton').textContent='Simpan perubahan';nav('exams');window.scrollTo({top:0,behavior:'smooth'});}));
  $('examList').querySelectorAll('[data-delete-exam]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('Hapus paket ujian ini? Paket yang telah dipakai room tidak dapat dihapus.'))return;try{await api('/api/admin/exams/'+b.dataset.deleteExam,{method:'DELETE'});await loadAll();toast('Paket ujian dihapus.');}catch(e){toast(e.message);}}));
 }
 clearExamForm();
