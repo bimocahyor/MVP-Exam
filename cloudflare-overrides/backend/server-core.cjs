@@ -410,7 +410,7 @@ function validateQuestions(items){
    if(options.length<2||options.length>8)throw new Error(`Soal pilihan ganda nomor ${i+1} harus memiliki 2 sampai 8 opsi.`);
    if(type==='mcq_auto'){
     const correctIndex=Number(q.correctIndex),points=Number(q.points);
-    if(!Number.isInteger(correctIndex)||correctIndex<0||correctIndex>=options.length)throw new Error(`Kunci jawaban soal nomor ${i+1} belum benar.`);
+    if(q.correctIndex===null||q.correctIndex===undefined||q.correctIndex===''||!Number.isInteger(correctIndex)||correctIndex<0||correctIndex>=options.length)throw new Error(`Pilih kunci jawaban untuk soal nomor ${i+1}.`);
     if(!Number.isFinite(points)||points<=0||points>100)throw new Error(`Poin soal nomor ${i+1} harus lebih dari 0 dan maksimal 100.`);
     return {id,type,text,options,correctIndex,points};
    }
