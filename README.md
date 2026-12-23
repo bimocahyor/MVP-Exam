@@ -26,9 +26,10 @@ Setelah diekstrak, struktur proyek aslinya berada di folder `examguard-github-pa
 - `backend/`: REST API Node.js dan konfigurasi contoh Render.
 
 ## Publikasi frontend (GitHub Pages)
-1. Buka **Settings → Pages**. Workflow mencoba mengaktifkan Pages dan menerbitkan folder `frontend/` dari arsip source.
-2. URL proyek biasanya `https://bimocahyor.github.io/MVP-Exam/`.
-3. Pantau hasil pada tab **Actions**. Situs baru aktif setelah workflow selesai dengan status sukses.
+1. Buka **Settings → Pages** pada repository, lalu pada **Build and deployment → Source** pilih **GitHub Actions** dan simpan. Pengaturan awal ini perlu dilakukan satu kali oleh pemilik repository.
+2. Setelah itu, workflow otomatis merekonstruksi arsip dan menerbitkan folder `frontend/` setiap ada push ke `main`.
+3. URL proyek biasanya `https://bimocahyor.github.io/MVP-Exam/`.
+4. Pantau tab **Actions**. Situs baru aktif setelah workflow selesai dengan status sukses.
 
 ## Publikasi backend (Render)
 GitHub Pages hanya meng-host frontend. Untuk API:
