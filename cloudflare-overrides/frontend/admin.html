@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#12233f"><title>ExamGuard — Panel Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="admin.css"><script src="config.js"></script><script defer src="admin.js"></script>
+</head>
+<body>
+<header class="topbar"><a class="brand" href="index.html"><span class="brand-mark">E</span><span>EXAM<span>GUARD</span></span><small>ADMIN</small></a><div class="top-actions"><span id="serverState" class="server-state">Memeriksa server…</span><button id="adminLogout" class="button light hidden" type="button">Keluar</button></div></header>
+<main class="shell">
+<section id="adminLogin" class="login-wrap">
+  <div class="login-copy"><p class="eyebrow">ACADEMIC ASSESSMENT PLATFORM</p><h1>Ruang kendali<br><em>ujian digital.</em></h1><p>Kelola bank soal, jadwal, formulir peserta, dan penilaian dalam satu panel.</p><div class="login-points"><span>01 · Buat ujian</span><span>02 · Bagikan kode room</span><span>03 · Periksa dan nilai</span></div></div>
+  <form id="adminLoginForm" class="panel login-card"><div class="brand-mark big">E</div><p class="eyebrow">AKSES ADMIN</p><h2>Selamat datang</h2><p class="muted">Masuk menggunakan akun pengelola.</p>
+    <label>Username<input id="adminUsername" autocomplete="username" required placeholder="Username admin"></label>
+    <label>Password<input id="adminPassword" type="password" autocomplete="current-password" required placeholder="Password admin"></label>
+    <button id="adminLoginButton" class="button primary full" type="submit">Masuk ke dashboard <span>→</span></button><p id="adminLoginFeedback" class="feedback" role="alert"></p>
+    <small class="muted">Hanya akun admin yang dapat masuk. Peserta tidak memerlukan akun.</small>
+  </form>
+</section>
+<section id="adminApp" class="hidden">
+  <div class="welcome"><div><p class="eyebrow">PANEL PENGELOLA</p><h1>Dashboard <em>Admin</em></h1><p class="muted">Selamat bekerja, <b id="adminName">Administrator</b>. Semua aktivitas ujian dikelola dari sini.</p></div><div class="welcome-mark">EG</div></div>
+  <div class="stats">
+    <article class="stat"><span>Peserta tercatat</span><strong id="statParticipants">0</strong><small>Identitas yang pernah masuk room</small></article>
+    <article class="stat"><span>Paket ujian</span><strong id="statExams">0</strong><small>Bank soal tersimpan</small></article>
+    <article class="stat"><span>Room aktif</span><strong id="statRooms">0</strong><small>Room belum ditutup</small></article>
+    <article class="stat"><span>Perlu diperiksa</span><strong id="statPending">0</strong><small>Menunggu penilaian dosen</small></article>
+  </div>
+  <nav class="tabs" aria-label="Menu admin">
+    <button class="tab active" data-section="overview">Ringkasan</button>
+    <button class="tab" data-section="exams">Bank soal</button>
+    <button class="tab" data-section="rooms">Room ujian</button>
+    <button class="tab" data-section="participants">Data peserta</button>
+    <button class="tab" data-section="results">Hasil & penilaian</button>
+  </nav>
+  <section id="section-overview" class="section">
+    <div class="section-heading"><div><p class="eyebrow">OVERVIEW</p><h2>Ringkasan aktivitas</h2><p class="muted">Langkah sederhana untuk menyiapkan ujian.</p></div><button id="refreshAll" class="button light">↻ Perbarui</button></div>
+    <div class="guide-grid">
+      <article class="guide-card"><span>01</span><h3>Susun bank soal</h3><p>Pilih pilihan ganda otomatis, pilihan ganda yang diperiksa dosen, esai pendek, atau esai panjang.</p><button data-goto="exams" class="text-button">Buat paket soal →</button></article>
+      <article class="guide-card"><span>02</span><h3>Buat room ujian</h3><p>Pilih ujian, tentukan jadwal, lalu atur kolom identitas yang akan diisi peserta.</p><button data-goto="rooms" class="text-button">Buat room →</button></article>
+      <article class="guide-card"><span>03</span><h3>Periksa hasil</h3><p>Jawaban objektif dinilai otomatis. Jawaban subjektif dapat diperiksa dan diberi skor oleh dosen.</p><button data-goto="results" class="text-button">Buka penilaian →</button></article>
+    </div>
+    <div class="notice"><b>Catatan pengawasan</b><p>Browser dapat mencatat perpindahan halaman, kehilangan fokus, dan keluar dari fullscreen yang terdeteksi. Browser tidak dapat menjamin aplikasi lain atau floating window pada perangkat seluler terkunci sepenuhnya.</p></div>
+  </section>
+  <section id="section-exams" class="section hidden">
+    <div class="section-heading"><div><p class="eyebrow">CONTENT BUILDER</p><h2>Bank soal & paket ujian</h2><p class="muted">Buat soal seperti formulir online. Tambahkan pertanyaan sesuai kebutuhan dan atur jenis penilaiannya.</p></div></div>
+    <div class="builder-layout">
+      <form id="examForm" class="panel form-panel">
+        <div class="panel-title"><div><span class="step-tag">PAKET UJIAN</span><h3 id="examFormTitle">Buat paket ujian baru</h3></div><span class="soft-badge">Draf</span></div>
+        <input type="hidden" id="editExamId">
+        <div class="form-grid">
+          <label class="span-2">Judul ujian<input id="examTitle" required maxlength="140" placeholder="Contoh: Ujian Tengah Semester Sosiologi"></label>
+          <label>Durasi pengerjaan (menit)<input id="examDuration" type="number" min="1" max="300" value="60" required></label>
+          <label>Mode pelanggaran<select id="examPenalty"><option value="block">Tangguhkan pada batas pelanggaran</option><option value="deduct">Kurangi nilai</option></select></label>
+          <label>Poin pengurangan<input id="examPenaltyPoints" type="number" min="0" max="100" value="5"></label>
+          <label>Batas pelanggaran<input id="examMaxViolations" type="number" min="1" max="10" value="3"></label>
+          <label>Durasi penangguhan (menit)<input id="examBlockMinutes" type="number" min="1" max="1440" value="60"></label>
+        </div>
+        <div class="question-toolbar"><div><span class="step-tag">PERTANYAAN</span><h3>Susun soal</h3><p class="muted small">Setiap soal dapat menggunakan jenis yang berbeda.</p></div><button type="button" id="addQuestion" class="button primary">＋ Tambah pertanyaan</button></div>
+        <div id="questionBuilder" class="question-builder"></div>
+        <div class="form-actions"><button type="button" id="cancelExamEdit" class="button light">Bersihkan</button><button type="submit" id="saveExamButton" class="button primary">Simpan paket ujian</button></div>
+        <p id="examFeedback" class="feedback"></p>
+      </form>
+      <aside class="panel side-panel"><div class="panel-title"><div><span class="step-tag">LIBRARY</span><h3>Ujian tersimpan</h3></div><span id="examCount" class="count-label">0 paket</span></div><div id="examList" class="stack-list"></div></aside>
+    </div>
+  </section>
+  <section id="section-rooms" class="section hidden">
+    <div class="section-heading"><div><p class="eyebrow">ROOM & REGISTRATION</p><h2>Room ujian</h2><p class="muted">Buat kode room untuk dibagikan kepada peserta. Tidak perlu membuat akun peserta.</p></div></div>
+    <div class="builder-layout">
+      <form id="roomForm" class="panel form-panel">
+        <div class="panel-title"><div><span class="step-tag">PENGATURAN ROOM</span><h3>Buat room baru</h3></div><span class="soft-badge">Peserta mandiri</span></div>
+        <div class="form-grid">
+          <label class="span-2">Nama room<input id="roomTitle" required placeholder="Contoh: UAS Sosiologi Kelas 3B"></label>
+          <label class="span-2">Paket ujian<select id="roomExam" required></select></label>
+          <label>Kode room <small>Kosongkan untuk kode otomatis</small><input id="roomCode" maxlength="24" placeholder="SOS-3B-01"></label>
+          <label>Durasi (menit)<input id="roomDuration" type="number" min="1" max="300" value="60"></label>
+          <label>Waktu mulai<input id="roomStarts" type="datetime-local" required></label>
+          <label>Waktu berakhir<input id="roomEnds" type="datetime-local" required></label>
+        </div>
+        <div class="question-toolbar"><div><span class="step-tag">FORM PESERTA</span><h3>Kolom identitas</h3><p class="muted small">Tentukan data yang wajib atau opsional diisi sebelum ujian.</p></div><button type="button" id="addIdentityField" class="button light">＋ Tambah kolom</button></div>
+        <div id="identityFieldsBuilder" class="identity-builder"></div>
+        <div class="form-actions"><button type="submit" id="createRoomButton" class="button primary">Buat room ujian →</button></div><p id="roomFeedback" class="feedback"></p>
+      </form>
+      <aside class="panel side-panel"><div class="panel-title"><div><span class="step-tag">ROOM LIST</span><h3>Room tersimpan</h3></div><span id="roomCount" class="count-label">0 room</span></div><div id="roomList" class="stack-list"></div></aside>
+    </div>
+  </section>
+  <section id="section-participants" class="section hidden">
+    <div class="section-heading"><div><p class="eyebrow">RESPONDENTS</p><h2>Data peserta</h2><p class="muted">Data ini tercatat otomatis saat peserta mengisi formulir room.</p></div><input id="participantSearch" class="search-input" placeholder="Cari nama atau NIM…"></div>
+    <div class="panel table-panel"><div class="table-wrap"><table><thead><tr><th>Nama peserta</th><th>NIM / kode</th><th>Kontak</th><th>Room</th><th>Status akses</th></tr></thead><tbody id="participantTable"></tbody></table></div><div id="participantEmpty" class="empty hidden">Belum ada peserta yang mengisi formulir.</div></div>
+  </section>
+  <section id="section-results" class="section hidden">
+    <div class="section-heading"><div><p class="eyebrow">ASSESSMENT</p><h2>Hasil & penilaian</h2><p class="muted">Periksa jawaban, beri nilai subjektif, dan kirim hasil melalui WhatsApp atau email.</p></div><button id="exportResults" class="button light">↓ Ekspor CSV</button></div>
+    <div class="filter-row"><label>Filter room<select id="resultRoomFilter"><option value="">Semua room</option></select></label><label>Status<select id="resultStatusFilter"><option value="">Semua status</option><option value="completed">Selesai</option><option value="terminated">Dihentikan</option><option value="suspended">Ditangguhkan</option><option value="active">Aktif</option></select></label><button id="applyResultFilter" class="button light">Terapkan</button></div>
+    <div class="panel table-panel"><div class="table-wrap"><table><thead><tr><th>Peserta</th><th>Ujian / room</th><th>Status</th><th>Skor otomatis</th><th>Nilai akhir</th><th>Aksi</th></tr></thead><tbody id="resultsTable"></tbody></table></div><div id="resultsEmpty" class="empty hidden">Belum ada hasil sesuai filter.</div></div>
+    <form id="reviewPanel" class="panel review-panel hidden">
+      <div class="review-header"><div><span class="step-tag">LEMBAR PENILAIAN</span><h3 id="reviewTitle">Pemeriksaan jawaban</h3><p id="reviewSummary" class="muted"></p></div><button type="button" id="closeReview" class="button light">Tutup</button></div>
+      <div id="reviewQuestions" class="review-questions"></div>
+      <label>Umpan balik umum<textarea id="reviewFeedback" rows="3" maxlength="1200" placeholder="Catatan dosen untuk peserta…"></textarea></label>
+      <div class="review-footer"><p id="reviewStatus" class="feedback"></p><button id="saveReview" class="button primary" type="submit">Simpan penilaian</button></div>
+    </form>
+  </section>
+</section>
+</main>
+<footer class="footer"><span>© <span id="year"></span> ExamGuard</span><span>Web-based examination management</span></footer>
+<div id="toast" class="toast" role="status"></div>
+</body></html>
