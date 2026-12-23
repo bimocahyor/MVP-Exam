@@ -1,0 +1,41 @@
+name: Deploy ExamGuard to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Rebuild project source from package chunks
+        run: |
+          cat source/chunks/*.b64 | tr -d '\n' | base64 --decode > /tmp/examguard-source.zip
+          unzip -t /tmp/examguard-source.zip
+          mkdir -p .pages-build
+          unzip -q /tmp/examguard-source.zip -d .pages-build
+          test -f .pages-build/examguard-github-pages/frontend/index.html
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload frontend artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .pages-build/examguard-github-pages/frontend
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
