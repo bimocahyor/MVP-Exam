@@ -1,9 +1,5 @@
-/*
- * Konfigurasi runtime ExamGuard.
- * Setelah backend Render aktif, isi API_BASE_URL dengan URL backend HTTPS.
- * Contoh: https://examguard-api.onrender.com
- */
+/* Runtime configuration copied into frontend by the Pages workflow. */
 window.EXAMGUARD_CONFIG = {
   API_BASE_URL: "",
-  EXAM_SLUG: "ujian-sosiologi-demo"
+  PRODUCT_NAME: "ExamGuard"
 };
