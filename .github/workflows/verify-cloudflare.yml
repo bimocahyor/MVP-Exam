@@ -1,0 +1,54 @@
+name: Verify ExamGuard Cloudflare build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "source/examguard-cloudflare/**"
+      - "cloudflare-overrides/**"
+      - "wrangler.jsonc"
+      - "package.json"
+      - ".github/workflows/verify-cloudflare.yml"
+      - ".github/workflows/deploy-cloudflare.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Rebuild and verify source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat source/examguard-cloudflare/part*.b64 | tr -d '\n' | base64 --decode > /tmp/examguard-cloudflare-v1.tar.gz
+          echo "77f18093bb1c15f3816f668a7f88b07d299e47bec300b1aa5a849454e38526a6  /tmp/examguard-cloudflare-v1.tar.gz" | sha256sum --check
+          tar -xzf /tmp/examguard-cloudflare-v1.tar.gz -C . --exclude=backend/cloudflare-worker.mjs
+          cp cloudflare-overrides/cloudflare-worker.mjs backend/cloudflare-worker.mjs
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Check JavaScript syntax
+        run: |
+          set -euo pipefail
+          node --check backend/server-core.cjs
+          node --check backend/durable-sqlite.cjs
+          node --check backend/cloudflare-worker.mjs
+          node --check frontend/config.js
+          node --check frontend/student.js
+          node --check frontend/admin.js
+
+      - name: Run Wrangler dry-run build
+        run: npm run check
