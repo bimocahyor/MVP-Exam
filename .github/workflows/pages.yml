@@ -30,6 +30,7 @@ jobs:
           mkdir -p .pages-build
           unzip -q /tmp/examguard-source.zip -d .pages-build
           test -f .pages-build/examguard-github-pages/frontend/index.html
+          cp examguard-config.js .pages-build/examguard-github-pages/frontend/config.js
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
         with:
