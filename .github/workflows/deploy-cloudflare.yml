@@ -35,6 +35,8 @@ jobs:
           echo "ff48379d5c03198bde1644f56ac2493674f0cfe1586cec5d50438ab7e7685e4c  /tmp/examguard-cloudflare-v1.tar.gz" | sha256sum --check
           tar -xzf /tmp/examguard-cloudflare-v1.tar.gz -C . --exclude=backend/cloudflare-worker.mjs
           cp cloudflare-overrides/cloudflare-worker.mjs backend/cloudflare-worker.mjs
+          cp cloudflare-overrides/backend/server-core.cjs backend/server-core.cjs
+          cp cloudflare-overrides/frontend/* frontend/
 
       - name: Validate required deployment secrets
         shell: bash
