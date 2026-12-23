@@ -281,9 +281,16 @@ function renderParticipants(){
  $('participantEmpty').classList.toggle('hidden',list.length>0);
  $('participantTable').innerHTML=list.map(p=>{
   const id=p.identity||{},phone=id.phone||id.whatsapp||id.no_hp||id.telepon||'—',email=id.email||'';
-  return '<tr><td><strong>'+esc(p.studentName)+'</strong><small>'+esc(email)+'</small></td><td>'+esc(id.nim||p.studentCode)+'</td><td>'+esc(phone)+'</td><td>'+p.roomCount+' room / '+p.sessionCount+' sesi</td><td><span class="state '+(p.active?'completed':'closed')+'">'+(p.active?'Aktif':'Nonaktif')+'</span> <button class="row-action" data-toggle-participant="'+p.id+'">'+(p.active?'Nonaktifkan':'Aktifkan')+'</button></td></tr>';
+  return '<tr><td><strong>'+esc(p.studentName)+'</strong><small>'+esc(email)+'</small></td><td>'+esc(id.nim||p.studentCode)+'</td><td>'+esc(phone)+'</td><td>'+p.roomCount+' room / '+p.sessionCount+' sesi</td><td><span class="state '+(p.active?'completed':'closed')+'">'+(p.active?'Aktif':'Nonaktif')+'</span></td><td><button class="row-action" data-toggle-participant="'+p.id+'">'+(p.active?'Nonaktifkan':'Aktifkan')+'</button> '+(!p.active?'<button class="row-action danger" data-delete-participant="'+p.id+'">Hapus permanen</button>':'')+'</td></tr>';
  }).join('');
  $('participantTable').querySelectorAll('[data-toggle-participant]').forEach(b=>b.addEventListener('click',async()=>{const p=state.participants.find(x=>x.id===Number(b.dataset.toggleParticipant));try{await api('/api/admin/participants/'+p.id,{method:'PATCH',body:JSON.stringify({active:!p.active})});await loadAll();}catch(e){toast(e.message);}}));
+ $('participantTable').querySelectorAll('[data-delete-participant]').forEach(b=>b.addEventListener('click',async()=>{
+  const p=state.participants.find(x=>x.id===Number(b.dataset.deleteParticipant));if(!p)return;
+  const ok=confirm('Apakah Anda yakin akan menghapus data peserta ini? Jika iya, data peserta, riwayat sesi, jawaban, penanda soal, dan hasil ujian terkait juga akan ikut terhapus dari database dan tidak dapat dikembalikan.');
+  if(!ok)return;
+  try{const d=await api('/api/admin/participants/'+p.id,{method:'DELETE'});await loadAll();toast('Data peserta dan '+d.deletedSessions+' sesi terkait berhasil dihapus permanen.');}
+  catch(e){toast(e.message);}
+ }));
 }
 async function loadParticipants(){const d=await api('/api/admin/participants');state.participants=d.participants||[];renderParticipants();}
 $('participantSearch').addEventListener('input',renderParticipants);
