@@ -462,14 +462,19 @@ app.delete('/api/admin/participants/:id',adminOnly,(req,res)=>{
  const id=Number(req.params.id),participant=db.prepare('SELECT id,active FROM participants WHERE id=?').get(id);
  if(!participant)return res.status(404).json({error:'Data peserta tidak ditemukan.'});
  if(participant.active)return res.status(409).json({error:'Nonaktifkan peserta terlebih dahulu sebelum menghapus data.'});
- const counts=db.prepare('SELECT COUNT(*) AS sessions FROM sessions WHERE participant_id=?').get(id);
+ const sessionIds=db.prepare('SELECT id FROM sessions WHERE participant_id=?').all(id).map(x=>x.id);
  db.transaction(()=>{
   db.prepare("DELETE FROM auth_tokens WHERE role='participant' AND principal_id=?").run(id);
   db.prepare('DELETE FROM room_participants WHERE participant_id=?').run(id);
-  db.prepare('DELETE FROM sessions WHERE participant_id=?').run(id);
+  for(const sessionId of sessionIds){
+   db.prepare('DELETE FROM answers WHERE session_id=?').run(sessionId);
+   db.prepare('DELETE FROM violations WHERE session_id=?').run(sessionId);
+   db.prepare('DELETE FROM question_flags WHERE session_id=?').run(sessionId);
+   db.prepare('DELETE FROM sessions WHERE id=?').run(sessionId);
+  }
   db.prepare('DELETE FROM participants WHERE id=?').run(id);
  })();
- res.json({deleted:true,deletedSessions:counts.sessions});
+ res.json({deleted:true,deletedSessions:sessionIds.length});
 });
 app.get('/api/admin/rooms',adminOnly,(_req,res)=>{
  const rows=db.prepare(`SELECT r.*,e.title AS exam_title,(SELECT COUNT(*) FROM room_participants rp WHERE rp.room_id=r.id) AS participant_count,(SELECT COUNT(*) FROM sessions s WHERE s.room_id=r.id) AS session_count FROM rooms r JOIN exams e ON e.id=r.exam_id ORDER BY r.created_at DESC`).all();
