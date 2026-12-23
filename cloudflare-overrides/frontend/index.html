@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#142846"><meta name="description" content="ExamGuard — portal ujian">
+<title>ExamGuard — Portal Peserta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="portal.css"><script src="config.js"></script><script defer src="student.js"></script>
+</head>
+<body>
+<header class="topbar"><a class="brand" href="index.html"><span class="brand-mark">E</span><span>EXAM<span>GUARD</span></span></a><div class="top-actions"><span id="connectionState" class="connection">Memeriksa server…</span><a href="admin.html" class="admin-link">Portal Admin ↗</a></div></header>
+<main class="shell">
+<section id="loginView" class="entry-layout">
+ <div class="entry-copy"><p class="eyebrow">SECURE ONLINE ASSESSMENT</p><h1>Selamat datang di<br><em>ruang ujian.</em></h1><p>Masukkan kode room dari dosen. Isi identitas, lalu mulai mengerjakan soal sesuai jadwal yang ditentukan.</p><div class="entry-steps"><span><b>01</b> Kode room</span><span><b>02</b> Identitas</span><span><b>03</b> Mulai ujian</span></div></div>
+ <div class="entry-card panel">
+  <div class="card-head"><div><p class="eyebrow">AKSES PESERTA</p><h2>Masuk ke ujian</h2><p class="muted">Peserta tidak perlu membuat akun atau password.</p></div><span class="shield">✓</span></div>
+  <form id="roomForm"><label>Kode room<input id="roomCode" required maxlength="40" autocomplete="off" placeholder="Contoh: SOS-3B-01"></label><button id="lookupButton" class="button primary full" type="submit">Periksa kode room →</button><p id="roomFeedback" class="feedback" role="alert"></p></form>
+  <div id="roomDetails" class="room-details hidden"><div class="room-summary"><span class="step-tag">ROOM UJIAN</span><h3 id="roomTitle">—</h3><p id="roomMeta" class="muted"></p><p id="roomAccessMessage" class="feedback"></p></div>
+   <form id="identityForm"><div class="form-head"><span class="step-tag">FORMULIR IDENTITAS</span><p>Isi data dengan benar. Informasi ini digunakan dosen untuk mencatat dan mengirim hasil ujian.</p></div><div id="identityFields" class="identity-fields"></div><button id="continueButton" type="submit" class="button primary full">Simpan identitas & mulai ujian →</button><p id="identityFeedback" class="feedback"></p></form>
+  </div>
+  <small class="privacy-note">Data identitas digunakan untuk administrasi dan hasil ujian pada room ini.</small>
+ </div>
+</section>
+<section id="examView" class="hidden">
+ <div class="exam-heading"><div><p class="eyebrow">UJIAN SEDANG BERLANGSUNG</p><h1 id="examTitle">Ujian</h1><p id="examSub" class="muted"></p></div><div class="timer"><small>SISA WAKTU</small><strong id="timer">00:00</strong></div></div>
+ <div class="exam-layout">
+  <section class="panel question-panel"><div class="question-meta"><span id="questionCount">SOAL 1 / 1</span><span id="questionType">PILIHAN GANDA</span></div><div class="progress"><i id="progressBar"></i></div><h2 id="questionText"></h2><div id="answerArea" class="answer-area"></div><div class="answer-status"><span id="savedStatus">Jawaban tersimpan otomatis</span><span id="answeredCount">0 terjawab</span></div><div class="question-navigation"><button id="prevQuestion" class="button light" type="button">← Sebelumnya</button><button id="nextQuestion" class="button primary" type="button">Berikutnya →</button></div></section>
+  <aside class="panel exam-side"><div class="side-heading"><p class="eyebrow">KONTROL UJIAN</p><b id="participantShortName">Peserta</b></div><div class="strike-label"><span>Indikator pelanggaran</span><b id="strikes">0 / 3</b></div><div class="strike-bars" id="strikeBars"><i></i><i></i><i></i></div><p class="hint">Tetap berada pada halaman ujian dan jangan berpindah aplikasi. Aktivitas yang terdeteksi dapat dicatat sistem.</p><div class="question-index-title"><b>Navigasi soal</b><span id="answeredCounter">0 terjawab</span></div><div class="question-index" id="questionIndex"></div><button id="finishExam" type="button" class="button danger full">Kumpulkan jawaban</button></aside>
+ </div>
+</section>
+<section id="resultView" class="panel final-result hidden"><span class="result-mark">✓</span><p class="eyebrow">UJIAN TERKIRIM</p><h1 id="finalTitle">Jawaban berhasil dikumpulkan</h1><p id="finalMessage" class="lead"></p><div class="score-box"><small>SKOR OTOMATIS</small><strong id="finalScore">Menunggu</strong></div><p id="resultNote" class="muted"></p><a class="button light" href="index.html">Kembali ke halaman utama</a></section>
+</main>
+<footer class="footer"><span>© <span id="year"></span> ExamGuard</span><span>Portal peserta · Web-based examination</span></footer>
+<div id="toast" class="toast" role="status"></div>
+<div id="confirmFinish" class="modal hidden"><div class="modal-card"><span class="shield">?</span><h2>Kumpulkan jawaban?</h2><p>Setelah dikumpulkan, jawaban tidak dapat diubah. Pastikan semua soal telah diperiksa.</p><div class="modal-actions"><button id="cancelFinish" type="button" class="button light">Periksa kembali</button><button id="confirmFinishButton" type="button" class="button primary">Ya, kumpulkan</button></div></div></div>
+</body></html>
