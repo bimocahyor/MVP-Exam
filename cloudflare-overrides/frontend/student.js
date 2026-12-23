@@ -3,7 +3,7 @@
 const API=String(window.EXAMGUARD_CONFIG?.API_BASE_URL||'').replace(/\/$/,'');
 const TOKEN_KEY='examguard_guest_token_v1',ROOM_KEY='examguard_guest_room_v1';
 const $=id=>document.getElementById(id);
-const state={token:sessionStorage.getItem(TOKEN_KEY)||'',roomCode:sessionStorage.getItem(ROOM_KEY)||'',room:null,fields:[],user:null,exam:null,session:null,answers:{},index:0,timer:null,heartbeat:null,saveTimers:{},pendingSaves:[],violationBusy:false,lastViolation:0,ending:false};
+const state={token:sessionStorage.getItem(TOKEN_KEY)||'',roomCode:sessionStorage.getItem(ROOM_KEY)||'',room:null,fields:[],user:null,exam:null,session:null,answers:{},index:0,timer:null,heartbeat:null,saveTimers:{},pendingSaves:[],violationBusy:false,lastViolation:0,ending:false,finishPending:false};
 $('year').textContent=new Date().getFullYear();
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(m){$('toast').textContent=m;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),3300);}
@@ -152,10 +152,12 @@ function handleStopped(){
  $('finalScore').textContent='—';$('resultNote').textContent='Hasil akan ditinjau oleh dosen.';showView('resultView');
 }
 async function finishSession(auto=false){
- if(!state.session||state.ending)return;
- state.ending=true;clearInterval(state.timer);clearInterval(state.heartbeat);
+ if(!state.session||state.ending||state.finishPending)return;
+ state.finishPending=true;$('finishExam').disabled=true;$('confirmFinishButton').disabled=true;
  Object.values(state.saveTimers).forEach(clearTimeout);
  try{
+  for(const q of state.exam.questions){if(isEssay(q)&&state.answers[q.id]!==undefined)await saveAnswer(q,state.answers[q.id]);}
+  state.ending=true;clearInterval(state.timer);clearInterval(state.heartbeat);
   await Promise.allSettled(state.pendingSaves);
   const d=await api('/api/sessions/'+state.session.id+'/finish',{method:'POST',body:JSON.stringify({auto})});
   const manual=state.exam.questions.some(q=>q.type==='mcq_manual'||q.type==='essay_short'||q.type==='essay_long');
@@ -165,7 +167,7 @@ async function finishSession(auto=false){
   $('resultNote').textContent='Hasil akhir akan diinformasikan melalui kontak yang Anda cantumkan setelah dosen menyelesaikan penilaian.';
   showView('resultView');sessionStorage.removeItem(TOKEN_KEY);sessionStorage.removeItem(ROOM_KEY);
   if(document.fullscreenElement){try{await document.exitFullscreen();}catch{}}
- }catch(e){state.ending=false;toast(e.message);}
+ }catch(e){state.ending=false;state.finishPending=false;$('finishExam').disabled=false;$('confirmFinishButton').disabled=false;toast(e.message);}
 }
 $('prevQuestion').addEventListener('click',()=>{if(state.index>0){state.index--;renderQuestion();}});
 $('nextQuestion').addEventListener('click',()=>{if(state.index<state.exam.questions.length-1){state.index++;renderQuestion();}else $('confirmFinish').classList.remove('hidden');});
