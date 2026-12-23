@@ -1,0 +1,22 @@
+{
+  "name": "examguard-api",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Backend platform ujian ExamGuard dengan autentikasi admin dan peserta, room, serta penilaian.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "cors": "^2.8.5",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0"
+  }
+}
