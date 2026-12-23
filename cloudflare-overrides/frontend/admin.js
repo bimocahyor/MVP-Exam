@@ -195,7 +195,7 @@ function resultMessage(r){
  return 'Hasil ujian '+r.examTitle+'\nNama: '+r.studentName+'\nNIM: '+(r.identity?.nim||r.studentCode)+'\nRoom: '+(r.roomCode||'—')+'\nNilai akhir: '+(r.finalScore==null?'Menunggu penilaian':Number(r.finalScore).toFixed(2))+'\nCatatan: '+(r.feedback||'Tidak ada catatan.')+'\n\nExamGuard';
 }
 function sendLinks(r){
- const c=getContact(r),msg=resultMessage(r),phone=String(c.phone).replace(/\D/g,'');
+ const c=getContact(r),msg=resultMessage(r),phone=normalizePhone(c.phone);
  const wa=phone?'<a class="row-action" target="_blank" rel="noopener" href="https://wa.me/'+encodeURIComponent(phone)+'?text='+encodeURIComponent(msg)+'">WhatsApp</a>':'';
  const mail=c.email?'<a class="row-action" href="mailto:'+encodeURIComponent(c.email)+'?subject='+encodeURIComponent('Hasil ujian '+r.examTitle)+'&body='+encodeURIComponent(msg)+'">Email</a>':'';
  return wa+mail;
@@ -204,7 +204,8 @@ function renderResults(){
  $('resultsEmpty').classList.toggle('hidden',state.results.length>0);
  $('resultsTable').innerHTML=state.results.map(r=>{
   const score=r.finalScore==null?'Menunggu dosen':Number(r.finalScore).toFixed(2);
-  return '<tr><td><strong>'+esc(r.studentName)+'</strong><small>'+esc(r.identity?.nim||r.studentCode)+'</small></td><td><strong>'+esc(r.examTitle)+'</strong><small>'+esc(r.roomCode||'—')+'</small></td><td><span class="state '+esc(r.status)+'">'+esc(({completed:'Selesai',terminated:'Dihentikan',suspended:'Ditangguhkan',active:'Aktif'})[r.status]||r.status)+'</span></td><td>'+(r.objectiveScore==null?'—':Number(r.objectiveScore).toFixed(2))+'</td><td><b>'+esc(score)+'</b></td><td><button class="row-action" data-review="'+esc(r.id)+'">Periksa / nilai</button> '+sendLinks(r)+'</td></tr>';
+  const autoPoints=r.objectiveMaxPoints?Number(r.objectiveEarnedPoints||0)+' / '+Number(r.objectiveMaxPoints)+' poin ('+Number(r.objectiveScore||0).toFixed(1)+'%)':'—';
+  return '<tr><td><strong>'+esc(r.studentName)+'</strong><small>'+esc(r.identity?.nim||r.studentCode)+'</small></td><td><strong>'+esc(r.examTitle)+'</strong><small>'+esc(r.roomCode||'—')+'</small></td><td><span class="state '+esc(r.status)+'">'+esc(({completed:'Selesai',terminated:'Dihentikan',suspended:'Ditangguhkan',active:'Aktif'})[r.status]||r.status)+'</span></td><td>'+esc(autoPoints)+'</td><td><b>'+esc(score)+'</b></td><td><button class="row-action" data-review="'+esc(r.id)+'">Periksa / nilai</button> '+sendLinks(r)+'</td></tr>';
  }).join('');
  $('resultsTable').querySelectorAll('[data-review]').forEach(b=>b.addEventListener('click',()=>openReview(b.dataset.review)));
 }
@@ -216,7 +217,7 @@ async function openReview(id){
  try{
   const d=await api('/api/admin/results/'+encodeURIComponent(id)+'/details');state.review=d;
   $('reviewTitle').textContent=d.result.studentName+' · '+(d.result.identity?.nim||d.result.studentCode);
-  $('reviewSummary').textContent=d.result.examTitle+' · Room '+(d.result.roomCode||'—')+' · Skor otomatis '+(d.result.objectiveScore==null?'—':Number(d.result.objectiveScore).toFixed(2));
+  $('reviewSummary').textContent=d.result.examTitle+' · Room '+(d.result.roomCode||'—')+' · Skor otomatis '+(d.result.objectiveMaxPoints?Number(d.result.objectiveEarnedPoints||0)+' / '+Number(d.result.objectiveMaxPoints)+' poin':'—');
   $('reviewFeedback').value=d.result.feedback||'';
   $('reviewQuestions').innerHTML=d.questions.map(q=>{
    const type=typeLabels[q.type]||q.type;
