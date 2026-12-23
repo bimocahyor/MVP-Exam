@@ -304,6 +304,7 @@ app.get('/api/student/results',participantOnly,(req,res)=>{
  res.json({results:sessions.map(s=>getResultRow(s.id))});
 });
 app.post('/api/rooms/:roomCode/start',participantOnly,(req,res)=>{
+ if(req.body.acknowledged!==true)return res.status(400).json({error:'Anda harus membaca dan menyetujui peraturan ujian sebelum mulai.'});
  const room=db.prepare(`SELECT r.*,e.title AS exam_title,e.questions_json,e.penalty_mode,e.penalty_points,e.max_violations,e.block_minutes,e.randomize_questions
  FROM rooms r JOIN exams e ON e.id=r.exam_id JOIN room_participants rp ON rp.room_id=r.id
  WHERE r.room_code=? AND rp.participant_id=?`).get(cleanText(req.params.roomCode,40).toUpperCase(),req.participant.id);
