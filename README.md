@@ -67,3 +67,50 @@ ExamGuard mencatat keluar fullscreen, halaman tidak terlihat, kehilangan fokus j
 Tombol WhatsApp membuka percakapan dengan ringkasan hasil yang sudah diisi; tombol Email membuka draft email. Admin perlu menekan tombol kirim pada aplikasi terkait. Pengiriman notifikasi otomatis melalui WhatsApp Business API atau layanan email belum dihubungkan, karena memerlukan akun/provider dan kredensial terpisah.
 
 Ekspor hasil CSV dapat diimpor ke Google Sheets. Sinkronisasi langsung dengan Google Sheets belum diaktifkan.
+
+
+## Impor soal, duplikasi, pembagian poin, dan pengacakan
+
+Pembuat soal menerima file **Word .docx**, **PDF dengan teks yang dapat dipilih**, **TXT**, dan **Markdown**. Isi dokumen dibaca di browser, lalu soal dan pilihan dimasukkan ke editor paket ujian untuk diperiksa sebelum disimpan. Format yang paling mudah dibaca adalah:
+
+```text
+1. Pertanyaan pertama?
+A. Pilihan A
+B. Pilihan B
+C. Pilihan C
+D. Pilihan D
+
+2. Pertanyaan kedua?
+A. Pilihan A
+B. Pilihan B
+C. Pilihan C
+D. Pilihan D
+
+Kunci Jawaban
+1. B
+2. D
+```
+
+Kunci yang terdeteksi tetap perlu diperiksa dosen. Dokumen hasil scan/gambar tidak otomatis dibaca oleh parser teks; gunakan PDF dengan teks yang dapat dipilih atau salin teksnya ke DOCX/TXT. File Word format lama `.doc` belum didukung. Pembaca DOCX/PDF memuat library dari CDN sehingga membutuhkan koneksi internet saat impor.
+
+Tombol **Duplikat** menyalin pertanyaan, opsi, tipe, kunci, dan bobot. Pembagian poin otomatis dimatikan setelah duplikasi agar salinan mempertahankan bobot yang sama; dosen dapat menyesuaikan bobot atau menekan **Bagi poin ke semua soal** lagi.
+
+Jika total ujian 100 poin dan terdapat 6 soal, sistem membagikan sisa poin secara merata dengan pembulatan ke bawah, lalu memberikan sisa satu poin ke soal-soal awal: 17, 17, 17, 17, 16, 16. Jumlahnya tepat 100. Sistem tidak mengizinkan paket disimpan jika jumlah bobot semua soal berbeda dari target total.
+
+Fitur **Acak urutan pertanyaan** menyimpan susunan acak khusus pada setiap sesi peserta. Ketika peserta melanjutkan sesi, urutan yang sama dipertahankan. Jawaban dan penilaian tetap dipetakan ke ID soal asli.
+
+## Persiapan, ragu-ragu, dan peringatan
+
+Setelah mengisi identitas, peserta melihat halaman **Siap mulai?** yang menampilkan jumlah soal, durasi, batas pelanggaran, pilihan pengacakan, serta konsekuensi. Peserta harus menyetujui pernyataan aturan sebelum tombol mulai diaktifkan.
+
+Pada navigasi soal, hijau menandakan sudah dijawab, putih belum dijawab, dan merah menandakan ragu-ragu. Penanda ragu-ragu tersimpan di server dan dipulihkan ketika sesi dilanjutkan.
+
+Ketika browser mendeteksi keluar fullscreen, halaman tersembunyi, atau kehilangan fokus, sistem mencatat pelanggaran dan menampilkan peringatan. Setelah menekan OK, peserta diarahkan ke layar **Lanjut mengerjakan** tanpa soal. Peserta perlu menekan tombol lanjut untuk meminta fullscreen kembali. Peringatan hanya dapat ditampilkan ketika browser kembali terlihat; browser tidak dapat menggambar dialog saat halaman benar-benar ditutup atau aplikasinya berada di latar belakang.
+
+## Penghapusan peserta
+
+Admin harus menonaktifkan peserta terlebih dahulu. Tombol **Hapus permanen** kemudian meminta konfirmasi. Setelah disetujui, data peserta, sesi, jawaban, catatan pelanggaran, penanda ragu-ragu, dan hasil yang terkait dihapus dari database. Tindakan ini tidak dapat dibatalkan. Penghapusan logis tidak selalu langsung mengurangi angka kapasitas penyimpanan fisik SQLite.
+
+## Bukti hasil peserta
+
+Setelah pengumpulan, peserta dapat mengunduh gambar PNG sebagai bukti pengumpulan dan poin otomatis. Bila browser tidak mendukung pembuatan gambar, halaman hasil dapat ditangkap layar. Jika ada soal esai atau pilihan ganda manual, gambar hanya menunjukkan poin otomatis dan status bahwa nilai akhir masih menunggu penilaian dosen.
