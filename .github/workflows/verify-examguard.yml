@@ -1,0 +1,57 @@
+name: Verify ExamGuard v2
+
+on:
+  push:
+    branches: [main, examguard-v2-direct-upload]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify and extract source archive
+        run: |
+          cat source/examguard-v2/part*.b64 | tr -d '\n' | base64 --decode > /tmp/examguard-v2.tar.gz
+          echo "6e76b411b604159d19077c139d7497d19d9808e74a130c2449b43986e790a565  /tmp/examguard-v2.tar.gz" | sha256sum --check
+          mkdir -p /tmp/examguard-build
+          tar -xzf /tmp/examguard-v2.tar.gz -C /tmp/examguard-build
+          test -f /tmp/examguard-build/ExamGuard-Update/frontend/index.html
+          test -f /tmp/examguard-build/ExamGuard-Update/frontend/admin.html
+          test -f /tmp/examguard-build/ExamGuard-Update/backend/server.js
+      - name: Check JavaScript syntax
+        run: |
+          node --check /tmp/examguard-build/ExamGuard-Update/backend/server.js
+          node --check /tmp/examguard-build/ExamGuard-Update/frontend/admin.js
+          node --check /tmp/examguard-build/ExamGuard-Update/frontend/student.js
+          node --check /tmp/examguard-build/ExamGuard-Update/frontend/config.js
+      - name: Install backend dependencies
+        run: npm --prefix /tmp/examguard-build/ExamGuard-Update/backend install --no-audit --no-fund
+      - name: Smoke test API
+        env:
+          NODE_ENV: test
+          ADMIN_PASSWORD: "TestOnly-ExamGuard-2026!"
+          DB_PATH: /tmp/examguard-smoke.sqlite
+          FRONTEND_ORIGIN: http://127.0.0.1:5500
+          PORT: "3187"
+        run: |
+          node /tmp/examguard-build/ExamGuard-Update/backend/server.js > /tmp/examguard-api.log 2>&1 &
+          PID=$!
+          trap 'kill $PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3187/api/health | grep -q '"ok":true'; then
+              echo "API health check passed"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/examguard-api.log
+          exit 1
