@@ -28,6 +28,19 @@ jobs:
           tar -xzf /tmp/examguard-cloudflare-v1.tar.gz -C . --exclude=backend/cloudflare-worker.mjs
           cp cloudflare-overrides/cloudflare-worker.mjs backend/cloudflare-worker.mjs
 
+      - name: Validate required deployment secrets
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_PASSWORD: ${{ secrets.EXAMGUARD_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::CLOUDFLARE_API_TOKEN is missing"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::CLOUDFLARE_ACCOUNT_ID is missing"; exit 1; }
+          test -n "$ADMIN_PASSWORD" || { echo "::error::EXAMGUARD_ADMIN_PASSWORD is missing"; exit 1; }
+          test "${#ADMIN_PASSWORD}" -ge 10 || { echo "::error::Admin password must be at least 10 characters"; exit 1; }
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -48,19 +61,6 @@ jobs:
           node --check frontend/student.js
           node --check frontend/config.js
           npm run check
-
-      - name: Validate required deployment secrets
-        shell: bash
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          ADMIN_PASSWORD: ${{ secrets.EXAMGUARD_ADMIN_PASSWORD }}
-        run: |
-          set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::CLOUDFLARE_API_TOKEN is missing"; exit 1; }
-          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::CLOUDFLARE_ACCOUNT_ID is missing"; exit 1; }
-          test -n "$ADMIN_PASSWORD" || { echo "::error::EXAMGUARD_ADMIN_PASSWORD is missing"; exit 1; }
-          test "${#ADMIN_PASSWORD}" -ge 10 || { echo "::error::Admin password must be at least 10 characters"; exit 1; }
 
       - name: Deploy Worker and static portal
         shell: bash
