@@ -1,99 +1,57 @@
-# ExamGuard — Platform Ujian Daring
+# ExamGuard — Ujian Daring Dua Peran
 
-ExamGuard memiliki dua peran pengguna: **Admin** dan **Peserta**. Frontend statis di-host melalui GitHub Pages, sedangkan API dan database berjalan pada backend Node.js terpisah.
+Paket pembaruan **ExamGuard-Update.zip** menyediakan dua portal: peserta dan admin. Repository ini perlu diisi dengan isi folder `ExamGuard-Update/` dari ZIP tersebut sebelum workflow deployment dapat membangun website.
 
-## Fitur per peran
+## Fitur
 
 ### Peserta
-- Login menggunakan NIM/kode mahasiswa dan kata sandi yang dibuat admin.
-- Melihat room ujian yang ditugaskan kepada akun tersebut.
-- Mengerjakan soal pilihan ganda dengan timer, navigasi soal, penyimpanan jawaban, dan permintaan fullscreen.
-- Mendapat pencatatan indikasi pelanggaran sesuai aturan room.
-- Melihat riwayat skor otomatis, nilai akhir dari admin, serta catatan/umpan balik.
+- Login dengan NIM dan kata sandi yang dibuat admin.
+- Melihat room yang ditugaskan kepadanya.
+- Mengerjakan soal pilihan ganda dengan timer, navigasi, penyimpanan jawaban, dan permintaan fullscreen.
+- Mendapat pencatatan indikasi pelanggaran dan dapat melihat hasil serta umpan balik miliknya.
 
 ### Admin
-- Login admin dengan kredensial dari environment hosting.
-- Dashboard ringkasan mahasiswa, paket ujian, room, sesi, dan hasil yang menunggu penilaian.
-- Membuat/mengubah paket ujian pilihan ganda, opsi jawaban, dan kunci jawaban.
-- Menambah/memperbarui mahasiswa satu per satu atau impor CSV hingga 500 baris; membuat kata sandi awal otomatis, memberi tag/penanda, menonaktifkan akun, dan reset kata sandi.
-- Membuat room, mengatur jadwal dan durasi, memilih mahasiswa yang ditugaskan, lalu membuka/menutup room.
-- Melihat seluruh hasil, meninjau jawaban dan kunci, memberi nilai akhir manual dan catatan, serta membuka ulang sesi tanpa menghapus riwayat percobaan lama.
-- Mengunduh rekap CSV yang dapat dibuka atau diimpor ke Google Sheets.
+- Login admin.
+- Membuat dan mengedit bank soal pilihan ganda beserta kunci jawaban.
+- Menambah mahasiswa satu per satu atau impor CSV, mengatur tag/penanda, menonaktifkan akun, dan reset kata sandi.
+- Membuat room, menentukan jadwal dan durasi, memilih peserta, serta membuka/menutup room.
+- Memantau seluruh hasil, melihat jawaban dan kunci, memberi nilai akhir manual dan catatan, serta mengunduh CSV untuk dibuka di Google Sheets.
+- Membuka ulang sesi tanpa menghapus riwayat percobaan sebelumnya.
 
-## Susunan source code
+## Pasang source code
 
-Arsip source versi 2 berada di `source/v2/` dalam beberapa potongan Base64. Workflow Pages dan blueprint Render merekonstruksi arsip yang sama saat build.
+1. Unduh `ExamGuard-Update.zip` dari percakapan tempat proyek ini dibuat.
+2. Ekstrak ZIP pada komputer.
+3. Buka folder `ExamGuard-Update/`.
+4. Unggah **isi folder tersebut** ke root repository ini (bukan folder pembungkusnya). Gunakan GitHub Desktop atau **Add file → Upload files**. Pastikan folder tersembunyi `.github/` ikut terunggah dan file `README.md`, `render.yaml` serta workflow lama ditimpa.
+5. Setelah folder `frontend/`, `backend/`, `.github/workflows/pages.yml` dan `render.yaml` tampak di root repository, lanjutkan publikasi.
 
-Ekstrak manual:
+## GitHub Pages
 
-```bash
-cat source/v2/*.b64 | tr -d '\\n' | base64 --decode > examguard-v2.zip
-unzip examguard-v2.zip
-```
+Buka **Settings → Pages → Build and deployment → Source**, pilih **GitHub Actions** satu kali. Workflow akan menerbitkan folder `frontend/`.
 
-Setelah diekstrak, folder `ExamGuard-Update/` berisi `frontend/`, `backend/`, `render.yaml`, dan dokumentasi pengembangan.
+- Portal peserta: `https://bimocahyor.github.io/MVP-Exam/`
+- Portal admin: `https://bimocahyor.github.io/MVP-Exam/admin.html`
 
-## 1. Publikasi frontend — GitHub Pages
+URL aktif setelah workflow Actions berhasil.
 
-1. Buka **Settings → Pages** pada repository ini.
-2. Pada **Build and deployment → Source**, pilih **GitHub Actions** dan simpan. Ini pengaturan satu kali oleh pemilik repository.
-3. Workflow akan merekonstruksi source package dan menerbitkan folder frontend setiap ada push ke branch `main`.
-4. URL peserta: `https://bimocahyor.github.io/MVP-Exam/`
-5. URL admin: `https://bimocahyor.github.io/MVP-Exam/admin.html`
+## Backend Render
 
-## 2. Publikasi backend — Render
+Buat Blueprint dari repository ini dengan file `render.yaml` di root. Atur `ADMIN_PASSWORD` menjadi kata sandi admin unik (minimal 10 karakter). Username awal: `admin`. Pastikan persistent disk tetap terpasang di `/var/data`.
 
-GitHub Pages hanya meng-host frontend statis. Untuk menjalankan API dan database:
+Setelah backend live, buka `frontend/config.js` dan isi `API_BASE_URL` dengan URL HTTPS Render. Commit perubahan tersebut, lalu tunggu workflow Pages berhasil.
 
-1. Buat **Blueprint** di Render dari repository ini menggunakan `render.yaml` pada root.
-2. Atur `ADMIN_PASSWORD` menjadi kata sandi unik minimal 10 karakter. Username awal adalah `admin`.
-3. Blueprint menyiapkan persistent disk pada `/var/data` untuk SQLite.
-4. Setelah Web Service berstatus live, verifikasi `https://NAMA-SERVICE.onrender.com/api/health` menghasilkan `ok: true`.
-5. Buka file root `examguard-config.js`, isi `API_BASE_URL` dengan URL HTTPS backend, lalu commit. Workflow menyalin konfigurasi itu ke frontend saat build.
-6. Periksa tab **Actions** sampai deploy Pages sukses.
+## Penggunaan pertama
 
-Jangan menghapus persistent disk setelah ujian digunakan karena database menyimpan akun, room, jawaban, pelanggaran, dan nilai.
+1. Login ke `/admin.html` sebagai `admin` menggunakan `ADMIN_PASSWORD` dari Render.
+2. Tambahkan mahasiswa atau impor CSV dengan kolom `studentCode,studentName,password,tags`. Jika password kosong, sistem membuat password awal otomatis.
+3. Buat ujian pada **Bank soal & ujian**.
+4. Buat room, pilih ujian, tentukan jadwal/durasi dan tetapkan mahasiswa.
+5. Buka room. Peserta login di portal peserta.
+6. Nilai jawaban dan beri umpan balik pada **Hasil & penilaian**. Unduh CSV bila ingin membuka rekap di Google Sheets.
 
-## 3. Penggunaan awal
+## Batasan pengawasan
 
-1. Login ke `/admin.html` dengan username `admin` dan kata sandi `ADMIN_PASSWORD` dari Render.
-2. Pada **Data mahasiswa**, tambahkan mahasiswa atau impor CSV. Format kolom yang didukung:
+Fullscreen, perubahan visibilitas halaman, dan heartbeat hanya merupakan indikator. Website biasa tidak dapat mengunci perangkat atau mencegah semua aplikasi lain, tombol Home, notifikasi, screenshot, atau mematikan perangkat. Koneksi terputus juga tidak selalu dapat dibedakan dari browser yang ditutup. Untuk ujian berisiko tinggi, gunakan Safe Exam Browser atau kiosk/MDM institusi dan siapkan mekanisme pemeriksaan gangguan teknis.
 
-```csv
-studentCode,studentName,password,tags
-231234001,Andi Pratama,rahasia123,Kelas A;Reguler
-231234002,Siti Rahma,,Kelas A
-```
-
-Jika kolom password kosong, sistem membuat kata sandi acak dan menampilkannya setelah penyimpanan. Sampaikan kredensial melalui kanal privat. Ekspor roster tidak menyertakan password.
-
-3. Pada **Bank soal & ujian**, buat paket ujian pilihan ganda dan tentukan kunci jawaban.
-4. Pada **Room ujian**, pilih paket, jadwal, durasi, serta mahasiswa yang ditugaskan.
-5. Tekan **Buka** pada room ketika ujian siap. Peserta login ke halaman utama dan mengerjakan room yang tersedia pada akunnya.
-6. Pada **Hasil & penilaian**, tinjau jawaban, beri nilai akhir dan catatan, atau unduh CSV untuk Google Sheets.
-
-## 4. API utama
-
-- Auth: `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/logout`
-- Peserta: `GET /api/student/rooms`, `GET /api/student/results`, `POST /api/rooms/:roomCode/start`
-- Admin: CRUD ujian; roster mahasiswa dan impor bulk; manajemen room; hasil, rincian jawaban, penilaian manual, dan ekspor CSV.
-
-Semua endpoint admin membutuhkan token Admin. Endpoint sesi mewajibkan token peserta pemilik sesi. Password di-hash dengan scrypt; token acak disimpan dalam bentuk hash.
-
-## 5. Pengawasan dan batasan perangkat
-
-Fullscreen, perubahan visibilitas halaman, dan heartbeat adalah indikator pelanggaran, bukan bukti pasti kecurangan. Browser website biasa tidak dapat memblokir semua aplikasi, tombol Home, notifikasi, screenshot, atau mematikan perangkat. Putus internet juga dapat terlihat sama seperti browser ditutup. Untuk ujian berisiko tinggi, gunakan Safe Exam Browser atau kiosk/MDM yang dikelola institusi dan sediakan proses peninjauan manual untuk gangguan teknis.
-
-## Pengembangan lokal
-
-Persyaratan Node.js 20+.
-
-```bash
-cd ExamGuard-Update/backend
-npm install
-cp .env.example .env
-# atur ADMIN_PASSWORD dan FRONTEND_ORIGIN di .env
-npm start
-```
-
-Sajikan folder `ExamGuard-Update/frontend` melalui server HTTP statis, misalnya `python -m http.server 5500`. Atur `API_BASE_URL` pada `frontend/config.js` ke `http://localhost:3000`. Jangan gunakan mode tanpa backend untuk ujian resmi.
+**Jangan gunakan ujian resmi sebelum frontend Pages dan backend Render keduanya aktif, URL API benar, serta tes login, room, submit jawaban, penilaian, dan ekspor berhasil.**
