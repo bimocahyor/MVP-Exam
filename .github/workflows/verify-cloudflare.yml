@@ -32,6 +32,17 @@ jobs:
           tar -xzf /tmp/examguard-cloudflare-v1.tar.gz -C . --exclude=backend/cloudflare-worker.mjs
           cp cloudflare-overrides/cloudflare-worker.mjs backend/cloudflare-worker.mjs
 
+      - name: Diagnose API routes and admin bootstrap
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '--- Backend route declarations and admin seed references ---'
+          grep -nE 'app\\.(get|post|put|patch|delete)|router\\.(get|post|put|patch|delete)|ADMIN_PASSWORD|ADMIN_USERNAME|auth/login' backend/server-core.cjs | head -n 180 || true
+          echo '--- Admin frontend login API calls ---'
+          grep -nE 'login|auth/' frontend/admin.js | head -n 100 || true
+          echo '--- Participant frontend login API calls ---'
+          grep -nE 'login|auth/' frontend/student.js | head -n 100 || true
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
