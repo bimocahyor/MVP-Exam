@@ -1,92 +1,69 @@
-# ExamGuard — Platform Ujian Daring Dua Peran
+# ExamGuard — Web Ujian Daring
 
-ExamGuard menyediakan portal Admin dan Peserta. Admin dapat mengelola mahasiswa, bank soal, ujian, room, jadwal, penugasan, jawaban, hasil, penilaian manual, umpan balik, dan ekspor CSV. Peserta hanya melihat ujian yang ditugaskan kepada akunnya.
+ExamGuard adalah sistem ujian berbasis web dengan **satu akun Admin**. Peserta tidak membuat akun dan tidak memasukkan password. Mereka masuk menggunakan kode room, mengisi identitas yang ditentukan dosen, lalu mengerjakan ujian.
 
-## Hosting gratis
+## Alur peserta
 
-Deployment sasaran adalah **Cloudflare Workers Free + SQLite-backed Durable Objects**. Database Durable Objects bersifat persisten dan tidak bergantung pada filesystem sementara. Kuota SQLite Free adalah 5 GB total per akun; sasaran 2 GB berada di bawah kuota itu. Kuota harian utama: 100.000 request Worker per akun, 5 juta baris SQL dibaca, dan 100.000 baris SQL ditulis untuk SQLite Durable Objects. Kuota bukan tanpa batas; operasi dapat ditolak ketika batas gratis terlampaui.
+1. Peserta membuka portal dan memasukkan kode room.
+2. Server memeriksa keberadaan room, status pembukaan, serta jadwal.
+3. Peserta mengisi formulir identitas sesuai kolom yang diatur Admin (nama, NIM, WhatsApp, email, alamat, instansi, dan kolom tambahan lainnya).
+4. Server membuat sesi peserta tanpa akun/password.
+5. Peserta mengerjakan soal. Jawaban tersimpan ke server.
+6. Setelah dikumpulkan, skor pilihan ganda otomatis langsung tersedia; soal manual dan esai menunggu pemeriksaan dosen.
+7. Admin dapat menghubungi peserta melalui WhatsApp atau email dari halaman hasil.
 
-Dokumentasi resmi:
-- https://developers.cloudflare.com/durable-objects/platform/pricing/
-- https://developers.cloudflare.com/durable-objects/platform/limits/
+## Jenis pertanyaan
 
-## Akun admin
+Admin dapat mencampur beberapa tipe soal dalam satu paket:
 
-- Username: `cassruinsgd`
-- Password: dikelola sebagai secret `EXAMGUARD_ADMIN_PASSWORD` di GitHub Actions dan dipasang ke Worker sebagai `ADMIN_PASSWORD`.
-- Jangan menyimpan password, API token, atau kredensial peserta di source code atau commit.
+- **Pilihan ganda — nilai otomatis:** dosen menentukan opsi A–H yang benar dan bobot poin. Jawaban benar memperoleh poin; jawaban salah atau kosong mendapat 0.
+- **Pilihan ganda — dinilai dosen:** tidak menggunakan kunci jawaban dan tidak memiliki poin otomatis. Dosen melihat pilihan peserta lalu menentukan skor.
+- **Esai pendek:** peserta menulis jawaban singkat; dosen memeriksa dan memberi nilai.
+- **Esai panjang:** peserta mengisi uraian; dosen memeriksa dan memberi nilai.
 
-Akun admin dibuat saat database pertama kali diinisialisasi. Pastikan ketiga GitHub Secrets di bagian deployment sudah tersedia sebelum menjalankan workflow.
+Pada lembar pemeriksaan, Admin melihat jawaban peserta, memasukkan skor dan skor maksimal untuk setiap soal manual, menambahkan catatan per soal, serta menulis umpan balik umum. Nilai akhir dihitung dari total poin otomatis dan poin manual yang diberikan dosen.
 
-## Siapkan dan deploy
+## Pengelolaan room dan formulir
 
-### 1. Akun Cloudflare Free
+Admin membuat room, memilih paket ujian, menentukan waktu mulai dan berakhir, serta durasi pengerjaan. Kode room dapat dibuat otomatis atau diisi sendiri. Room harus dibuka Admin sebelum peserta dapat mendaftar dan mulai mengerjakan.
 
-1. Masuk/buat akun di https://dash.cloudflare.com/.
-2. Tetap gunakan paket Workers **Free**. Jangan mengaktifkan paket berbayar.
-3. Catat Account ID dari halaman Overview akun Cloudflare.
-4. Buat Account API Token khusus deployment. Pada izin Cloudflare, pilih **Workers → Admin** pada cakupan produk/account (bukan hanya Editor atau akses ke satu Worker tertentu, karena Worker baru perlu dibuat). Jangan menggunakan Global API Key. Token hanya disimpan sebagai GitHub Secret.
+Kolom identitas bawaan: nama lengkap, NIM, nomor WhatsApp, dan email. Admin dapat menambah, menghapus, mengganti label, memilih tipe kolom, serta menetapkan apakah kolom wajib diisi.
 
-### 2. Simpan tiga GitHub Actions Secrets
+## Portal
 
-Di repository ini, buka **Settings → Secrets and variables → Actions → New repository secret**, lalu tambahkan:
+- Peserta: https://bimocahyor.github.io/MVP-Exam/
+- Admin: https://bimocahyor.github.io/MVP-Exam/admin.html
+- Cloudflare Worker: https://examguard-platform.bimocahyor01.workers.dev/
+- API Health: https://examguard-platform.bimocahyor01.workers.dev/api/health
 
-| Nama secret | Isi |
+Username Admin: `cassruinsgd`. Password diatur melalui repository secret `EXAMGUARD_ADMIN_PASSWORD`; jangan menyimpan password atau API token di source code.
+
+## Deployment
+
+Hosting menggunakan Cloudflare Workers dengan SQLite-backed Durable Objects. GitHub Pages juga menerbitkan frontend yang sama dan mengarah ke API Cloudflare.
+
+Repository secrets yang diperlukan:
+
+| Secret | Isi |
 |---|---|
-| `CLOUDFLARE_API_TOKEN` | API Token Cloudflare |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare Account API Token dengan izin Workers Admin |
 | `CLOUDFLARE_ACCOUNT_ID` | Account ID Cloudflare |
-| `EXAMGUARD_ADMIN_PASSWORD` | Password admin yang ingin dipakai (minimal 10 karakter) |
+| `EXAMGUARD_ADMIN_PASSWORD` | Password Admin minimal 10 karakter |
 
-Masukkan token dan password langsung ke kolom Secret. Jangan kirimkan ke chat, jangan buat file .env yang di-commit, dan jangan menaruhnya pada issue publik.
+Workflow:
+1. Buka **Actions**.
+2. Jalankan **Deploy ExamGuard to Cloudflare** atau tunggu deployment otomatis saat file backend/override diperbarui.
+3. Pastikan semua langkah termasuk pemeriksaan API dan login Admin berhasil.
+4. Workflow mengatur `examguard-config.js` dan menjalankan deployment GitHub Pages.
 
-### 3. Jalankan workflow
+## Pengamanan dan keterbatasan
 
-1. Buka tab **Actions** pada repository.
-2. Pilih **Deploy ExamGuard to Cloudflare**.
-3. Pilih **Run workflow** pada branch `main`.
-4. Workflow akan memeriksa SHA-256 source bundle, memvalidasi kode, deploy Worker dan frontend, memasang password admin sebagai Cloudflare Secret, kemudian menguji API dan login admin.
-5. Deployment dinyatakan siap hanya jika seluruh langkah sukses.
+ExamGuard mencatat keluar fullscreen, halaman tidak terlihat, kehilangan fokus jendela, serta penggunaan beberapa pintasan clipboard yang dapat dideteksi browser. Sanksi mengikuti aturan ujian yang ditetapkan Admin.
 
-## Portal setelah deployment
+**Browser biasa tidak dapat mengunci Android/iOS atau menonaktifkan floating window, split-screen, aplikasi lain, maupun perangkat kedua.** Pengawasan web hanya mencatat sebagian indikator dan tidak menjamin pencegahan kecurangan 100%. Untuk ujian berisiko tinggi, kombinasikan dengan pengawas langsung atau secure exam browser yang sesuai.
 
-Worker menyajikan UI dan API pada satu domain:
+## Catatan hasil
 
-- Peserta: `https://examguard-platform.<subdomain-cloudflare>.workers.dev/`
-- Admin: `https://examguard-platform.<subdomain-cloudflare>.workers.dev/admin.html`
-- Health check: `https://examguard-platform.<subdomain-cloudflare>.workers.dev/api/health`
-- Alternatif GitHub Pages: `https://bimocahyor.github.io/MVP-Exam/` dan `https://bimocahyor.github.io/MVP-Exam/admin.html`
+Tombol WhatsApp membuka percakapan dengan ringkasan hasil yang sudah diisi; tombol Email membuka draft email. Admin perlu menekan tombol kirim pada aplikasi terkait. Pengiriman notifikasi otomatis melalui WhatsApp Business API atau layanan email belum dihubungkan, karena memerlukan akun/provider dan kredensial terpisah.
 
-Ganti subdomain dengan URL aktual yang dicetak workflow. Setelah API dan login admin lolos pemeriksaan, workflow otomatis mengisi alamat API Cloudflare pada konfigurasi GitHub Pages dan menjalankan ulang deployment Pages. Jadi kedua alamat portal dapat menggunakan database backend yang sama.
-
-## Alur penggunaan admin
-
-1. Login dengan username `cassruinsgd` dan password dari Secret.
-2. Tambahkan peserta satu per satu atau impor CSV.
-3. Buat paket ujian, pertanyaan, opsi, kunci jawaban, dan bobot nilai di **Bank soal & ujian**.
-4. Buat **Room ujian**, tetapkan jadwal, durasi, paket soal, dan peserta yang berhak masuk.
-5. Buka room ketika ujian siap.
-6. Periksa jawaban peserta di **Hasil & penilaian**, berikan nilai manual atau umpan balik, lalu ekspor CSV untuk Google Sheets.
-
-## Kapasitas, cadangan, dan pengawasan
-
-- Cloudflare Free menyediakan hingga 5 GB penyimpanan SQLite Durable Objects per akun. Batas ini mencukupi target penggunaan 2 GB, tetapi kuota akun dapat dipakai bersama oleh produk lain. Request API tetap mengikuti batas 100.000 per hari; file static yang disajikan dari assets tidak termasuk hitungan request Worker ketika memenuhi ketentuan Cloudflare.
-- Pantau pemakaian request, durasi komputasi, baris SQL, dan ukuran storage dari dashboard Cloudflare.
-- Ekspor hasil ujian secara berkala dan simpan backup di tempat terpisah. Batas gratis bukan pengganti prosedur backup.
-- Heartbeat, fullscreen, dan perubahan visibilitas halaman adalah indikator yang dapat dicatat, bukan bukti pasti kecurangan atau penguncian perangkat.
-- CSV bisa dibuka di Google Sheets; sinkronisasi langsung melalui Google Sheets API belum diaktifkan.
-- Uji login, penugasan room, autosave jawaban, timer, hasil, reset, penilaian, dan ekspor sebelum ujian resmi.
-
-## Pengembangan lokal
-
-```bash
-npm install
-npm run dev
-```
-
-Validasi bundel:
-
-```bash
-npm run check
-```
-
-Source backend, adapter SQLite Durable Objects, konfigurasi Wrangler, dan frontend lengkap berada di root setelah workflow mengekstrak source archive. Jangan pernah commit file secret lokal.
+Ekspor hasil CSV dapat diimpor ke Google Sheets. Sinkronisasi langsung dengan Google Sheets belum diaktifkan.
