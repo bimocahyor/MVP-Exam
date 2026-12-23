@@ -171,11 +171,11 @@ function objectiveScore(row) {
 }
 function getResultRow(sessionId) {
  const row=getSession(sessionId); if (!row) return null;
- const obj=row.score===null?objectiveScore(row):row.score;
+ const obj=row.score===null?objectiveScore(row):row.score,auto=objectivePoints(row);
  return { id:row.id,examId:row.exam_id,examTitle:row.exam_title,roomId:row.room_id,roomCode:row.room_code,roomTitle:row.room_title,
  studentId:row.participant_id,studentName:row.student_name,studentCode:row.student_code,identity:safeJson(row.identity_json,'{}'),status:row.status,
  startedAt:row.started_at,completedAt:row.completed_at,violations:row.violations,pointsDeducted:row.points_deducted,
- objectiveScore:obj,manualScore:row.manual_score,finalScore:row.manual_score===null?obj:row.manual_score,
+ objectiveScore:obj,objectiveEarnedPoints:auto.earned,objectiveMaxPoints:auto.total,manualScore:row.manual_score,finalScore:row.manual_score===null?obj:row.manual_score,
  manualGrades:safeJson(row.manual_grades_json,[]),feedback:row.feedback||'',gradedAt:row.graded_at||null,blockUntil:row.block_until||0 };
 }
 function issueToken(role, id) {
@@ -363,7 +363,7 @@ function applyViolation(sessionId,type,detail){
  })();
  return {session:sessionView(getSession(sessionId)),sanctionApplied:status!=='active'};
 }
-function completeSession(id){let row=getSession(id);if(!row)throw new Error('Sesi tidak ditemukan.');if(['completed','terminated'].includes(row.status))return {score:row.score,status:row.status,violations:row.violations};if(row.status==='suspended')return {score:null,status:row.status,violations:row.violations};const score=objectiveScore(row);db.prepare('UPDATE sessions SET status=?,score=?,completed_at=? WHERE id=?').run('completed',score,now(),id);return {score,status:'completed',violations:row.violations};}
+function completeSession(id){let row=getSession(id);if(!row)throw new Error('Sesi tidak ditemukan.');if(['completed','terminated'].includes(row.status)){const p=objectivePoints(row);return {score:row.score,objectiveEarnedPoints:p.earned,objectiveMaxPoints:p.total,status:row.status,violations:row.violations};}if(row.status==='suspended')return {score:null,objectiveEarnedPoints:0,objectiveMaxPoints:0,status:row.status,violations:row.violations};const score=objectiveScore(row),p=objectivePoints(row);db.prepare('UPDATE sessions SET status=?,score=?,completed_at=? WHERE id=?').run('completed',score,now(),id);return {score,objectiveEarnedPoints:p.earned,objectiveMaxPoints:p.total,status:'completed',violations:row.violations};}
 app.post('/api/sessions/:id/violations',participantOnly,sessionOwner,(req,res)=>{try{const r=applyViolation(req.params.id,req.body.type,req.body.detail);res.json(r);}catch(e){res.status(400).json({error:e.message});}});
 app.post('/api/sessions/:id/leave',participantOnly,sessionOwner,(req,res)=>{try{const row=req.examSession;if(row.status!=='active'||row.leave_recorded)return res.status(204).end();db.prepare('UPDATE sessions SET leave_recorded=1 WHERE id=?').run(row.id);applyViolation(row.id,req.body.type||'page_exit',req.body.detail||'Peserta meninggalkan halaman ujian.');res.status(204).end();}catch(e){res.status(400).end();}});
 app.post('/api/sessions/:id/finish',participantOnly,sessionOwner,(req,res)=>{try{res.json({result:completeSession(req.params.id)});}catch(e){res.status(400).json({error:e.message});}});
@@ -489,7 +489,7 @@ app.post('/api/admin/results/:id/grade',adminOnly,(req,res)=>{
   }
   const totalPossible=auto.total+manualPossible;
   if(!totalPossible)return res.status(400).json({error:'Tidak ada soal yang dapat dinilai.'});
-  score=Math.round((auto.earned+manualEarned)/totalPossible*10000)/100;
+  score=Math.max(0,Math.round((auto.earned+manualEarned)/totalPossible*10000)/100-Number(row.points_deducted||0));
   gradeJson=newGrades;
  } else {
   score=Number(req.body.score);
