@@ -48,6 +48,26 @@ jobs:
           sed -n '1,260p' frontend/admin.js
           echo '--- ADMIN FRONTEND SECTION B ---'
           sed -n '261,560p' frontend/admin.js
+          echo '===B64_SERVER_CORE_START==='
+          base64 -w0 backend/server-core.cjs
+          echo
+          echo '===B64_SERVER_CORE_END==='
+          echo '===B64_ADMIN_JS_START==='
+          base64 -w0 frontend/admin.js
+          echo
+          echo '===B64_ADMIN_JS_END==='
+          echo '===B64_STUDENT_JS_START==='
+          base64 -w0 frontend/student.js
+          echo
+          echo '===B64_STUDENT_JS_END==='
+          echo '===B64_INDEX_HTML_START==='
+          base64 -w0 frontend/index.html
+          echo
+          echo '===B64_INDEX_HTML_END==='
+          echo '===B64_ADMIN_HTML_START==='
+          base64 -w0 frontend/admin.html
+          echo
+          echo '===B64_ADMIN_HTML_END==='
           echo '--- Admin frontend login API calls ---'
           grep -nE 'login|auth/' frontend/admin.js | head -n 100 || true
           echo '--- Participant frontend login API calls ---'
