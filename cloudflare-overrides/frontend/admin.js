@@ -87,8 +87,8 @@ function drawQuestion(wrap,data){
    settings.innerHTML='<div class="q-settings"><p class="q-hint" style="grid-column:1/-1">Penilaian manual: dosen menentukan skor berdasarkan jawaban peserta pada lembar penilaian.</p></div>';
   }
   wrap.querySelectorAll('.q-option').forEach(i=>i.addEventListener('input',()=>{const sel=wrap.querySelector('.q-correct');if(sel){const idx=sel.value;sel.options[idx].text='Pilihan '+String.fromCharCode(65+Number(idx));}}));
-  wrap.querySelector('.add-option').addEventListener('click',()=>{const vals=[...wrap.querySelectorAll('.q-option')].map(x=>x.value);if(vals.length<8){vals.push('');drawQuestion(wrap,{...data,options:vals,correctIndex:Number(wrap.querySelector('.q-correct')?.value??data.correctIndex??0),points:wrap.querySelector('.q-points')?.value??data.points});}});
-  wrap.querySelectorAll('.remove-option').forEach(b=>b.addEventListener('click',()=>{const vals=[...wrap.querySelectorAll('.q-option')].map(x=>x.value);if(vals.length<=2){toast('Pilihan ganda membutuhkan minimal dua opsi.');return;}vals.splice(Number(b.dataset.index),1);drawQuestion(wrap,{...data,options:vals,correctIndex:Math.min(Number(data.correctIndex)||0,vals.length-1),points:data.points});}));
+  wrap.querySelector('.add-option').addEventListener('click',()=>{const vals=[...wrap.querySelectorAll('.q-option')].map(x=>x.value),current={...data,text:wrap.querySelector('.q-text').value,type:wrap.querySelector('.q-type').value,options:vals,correctIndex:Number(wrap.querySelector('.q-correct')?.value??data.correctIndex??0),points:Number(wrap.querySelector('.q-points')?.value??data.points??10)};if(vals.length<8){vals.push('');drawQuestion(wrap,{...current,options:vals});}});
+  wrap.querySelectorAll('.remove-option').forEach(b=>b.addEventListener('click',()=>{const vals=[...wrap.querySelectorAll('.q-option')].map(x=>x.value),removeIndex=Number(b.dataset.index),currentCorrect=Number(wrap.querySelector('.q-correct')?.value??data.correctIndex??0),current={...data,text:wrap.querySelector('.q-text').value,type:wrap.querySelector('.q-type').value,points:Number(wrap.querySelector('.q-points')?.value??data.points??10)};if(vals.length<=2){toast('Pilihan ganda membutuhkan minimal dua opsi.');return;}vals.splice(removeIndex,1);const nextCorrect=currentCorrect===removeIndex?0:(currentCorrect>removeIndex?currentCorrect-1:currentCorrect);drawQuestion(wrap,{...current,options:vals,correctIndex:Math.min(nextCorrect,vals.length-1)});}));
  }
  wrap.querySelector('.q-type').addEventListener('change',e=>{
   const vals=[...wrap.querySelectorAll('.q-option')].map(x=>x.value);
@@ -196,6 +196,7 @@ function resultMessage(r){
 }
 function normalizePhone(phone){let digits=String(phone||'').replace(/\D/g,'');if(digits.startsWith('0'))digits='62'+digits.slice(1);else if(digits.startsWith('8'))digits='62'+digits;return digits;}
 function sendLinks(r){
+ if(r.finalScore==null)return '';
  const c=getContact(r),msg=resultMessage(r),phone=normalizePhone(c.phone);
  const wa=phone?'<a class="row-action" target="_blank" rel="noopener" href="https://wa.me/'+encodeURIComponent(phone)+'?text='+encodeURIComponent(msg)+'">WhatsApp</a>':'';
  const mail=c.email?'<a class="row-action" href="mailto:'+encodeURIComponent(c.email)+'?subject='+encodeURIComponent('Hasil ujian '+r.examTitle)+'&body='+encodeURIComponent(msg)+'">Email</a>':'';
