@@ -2,6 +2,13 @@ name: Deploy ExamGuard to Cloudflare
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-cloudflare.yml'
+      - 'cloudflare-overrides/**'
+      - 'wrangler.jsonc'
+      - 'source/examguard-cloudflare/**'
 
 permissions:
   contents: write
@@ -66,6 +73,7 @@ jobs:
           npm run check
 
       - name: Deploy Worker and static portal
+        id: deploy_worker
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -79,6 +87,7 @@ jobs:
             exit 1
           fi
           echo "WORKER_URL=$WORKER_URL" >> "$GITHUB_ENV"
+          echo "worker_url=$WORKER_URL" >> "$GITHUB_OUTPUT"
 
       - name: Set admin password as a Cloudflare secret
         shell: bash
@@ -92,6 +101,11 @@ jobs:
 
       - name: Verify API health and admin login
         shell: bash
+        env:
+          WORKER_URL: ${{ steps.deploy_worker.outputs.worker_url }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_PASSWORD: ${{ secrets.EXAMGUARD_ADMIN_PASSWORD }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -124,7 +138,8 @@ jobs:
             --data-binary @/tmp/examguard-admin-login.json \
             "$WORKER_URL/api/auth/login")"
           if [ "$LOGIN_STATUS" != "200" ]; then
-            echo "::error::Admin login verification failed (HTTP $LOGIN_STATUS). Check EXAMGUARD_ADMIN_PASSWORD secret."
+            echo "::error::Admin login verification failed (HTTP $LOGIN_STATUS). Response body follows (no password is included)."
+            cat /tmp/examguard-admin-login-response.json || true
             exit 1
           fi
           python3 - <<'PY'
@@ -140,7 +155,7 @@ jobs:
       - name: Connect the GitHub Pages frontend to the Cloudflare API
         uses: actions/github-script@v7
         env:
-          WORKER_URL: ${{ env.WORKER_URL }}
+          WORKER_URL: ${{ steps.deploy_worker.outputs.worker_url }}
         with:
           script: |
             const path = 'examguard-config.js';
