@@ -32,6 +32,8 @@ jobs:
           test -f .pages-build/examguard-github-pages/frontend/index.html
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - name: Upload frontend artifact
         uses: actions/upload-pages-artifact@v3
         with:
