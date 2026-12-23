@@ -1,0 +1,252 @@
+(() => {
+'use strict';
+const API=String(window.EXAMGUARD_CONFIG?.API_BASE_URL||'').replace(/\/$/,'');
+const TOKEN_KEY='examguard_admin_token_v3';
+const $=id=>document.getElementById(id);
+const state={token:localStorage.getItem(TOKEN_KEY)||'',user:null,exams:[],rooms:[],participants:[],results:[],questionSeq:0,fieldSeq:0,review:null};
+$('year').textContent=new Date().getFullYear();
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dateLabel=v=>v?new Date(v).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'}):'—';
+function toast(m){$('toast').textContent=m;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),3200);}
+function feedback(id,m,error=true){$(id).textContent=m||'';$(id).style.color=error?'#bf4d58':'#168568';}
+async function api(path,options={}){
+ if(!API)throw new Error('Backend belum terhubung. Periksa konfigurasi API.');
+ const headers={'Content-Type':'application/json',...(state.token?{Authorization:'Bearer '+state.token}:{}),...(options.headers||{})};
+ const response=await fetch(API+path,{...options,headers});
+ const body=await response.json().catch(()=>({}));
+ if(!response.ok){if(response.status===401&&state.token)logout(false);throw new Error(body.error||'Permintaan gagal ('+response.status+')');}
+ return body;
+}
+function nav(name){
+ document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.section===name));
+ document.querySelectorAll('.section').forEach(x=>x.classList.toggle('hidden',x.id!=='section-'+name));
+ if(name==='results')loadResults().catch(e=>toast(e.message));
+ if(name==='participants')loadParticipants().catch(e=>toast(e.message));
+}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>nav(b.dataset.section)));
+document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>nav(b.dataset.goto)));
+function showApp(){
+ $('adminLogin').classList.add('hidden');$('adminApp').classList.remove('hidden');$('adminLogout').classList.remove('hidden');
+ $('adminName').textContent=state.user?.name||'Administrator';
+}
+async function login(username,password){
+ const d=await api('/api/auth/login',{method:'POST',headers:{},body:JSON.stringify({role:'admin',username,password})});
+ state.token=d.token;state.user=d.user;localStorage.setItem(TOKEN_KEY,state.token);showApp();await loadAll();
+}
+async function restore(){
+ if(!state.token)return;
+ try{const d=await api('/api/auth/me');if(d.role!=='admin')throw new Error('Akun bukan Admin.');state.user=d.user;showApp();await loadAll();}
+ catch{state.token='';localStorage.removeItem(TOKEN_KEY);}
+}
+async function logout(call=true){
+ if(call&&state.token){try{await api('/api/auth/logout',{method:'POST',body:'{}'});}catch{}}
+ state.token='';state.user=null;localStorage.removeItem(TOKEN_KEY);
+ $('adminApp').classList.add('hidden');$('adminLogin').classList.remove('hidden');$('adminLogout').classList.add('hidden');
+}
+$('adminLoginForm').addEventListener('submit',async e=>{
+ e.preventDefault();$('adminLoginButton').disabled=true;feedback('adminLoginFeedback','');
+ try{await login($('adminUsername').value.trim(),$('adminPassword').value);}
+ catch(err){feedback('adminLoginFeedback',err.message);}
+ finally{$('adminLoginButton').disabled=false;}
+});
+$('adminLogout').addEventListener('click',()=>logout(true));
+async function checkServer(){
+ if(!API){$('serverState').textContent='API belum dikonfigurasi';$('adminLoginButton').disabled=true;feedback('adminLoginFeedback','Backend belum terhubung.');return;}
+ try{await api('/api/health',{headers:{}});$('serverState').textContent='● Server terhubung';$('serverState').style.color='#8ad7b9';$('adminLoginButton').disabled=false;}
+ catch{$('serverState').textContent='Server tidak tersedia';$('adminLoginButton').disabled=true;}
+}
+async function loadAll(){
+ const [overview,exams,participants,rooms]=await Promise.all([api('/api/admin/overview'),api('/api/admin/exams'),api('/api/admin/participants'),api('/api/admin/rooms')]);
+ state.exams=exams.exams||[];state.participants=participants.participants||[];state.rooms=rooms.rooms||[];
+ $('statParticipants').textContent=overview.participants??0;$('statExams').textContent=overview.exams??0;$('statRooms').textContent=overview.rooms??0;$('statPending').textContent=overview.pendingGrading??0;
+ renderExams();renderRoomSelect();renderRooms();renderParticipants();renderResultRoomFilter();await loadResults();
+}
+$('refreshAll').addEventListener('click',()=>loadAll().then(()=>toast('Data diperbarui.')).catch(e=>toast(e.message)));
+
+// Question builder: auto MCQ, lecturer-marked MCQ, short essay, long essay.
+const typeLabels={mcq_auto:'Pilihan ganda · nilai otomatis',mcq_manual:'Pilihan ganda · dinilai dosen',essay_short:'Esai pendek',essay_long:'Esai panjang'};
+function addQuestion(data={}){
+ const wrap=document.createElement('article');wrap.className='question-block';wrap.dataset.qid=data.id||('q-'+crypto.randomUUID());
+ const type=data.type==='mcq'?'mcq_auto':(data.type||'mcq_auto');
+ const options=Array.isArray(data.options)&&data.options.length?data.options.slice():['','','',''];
+ drawQuestion(wrap,{...data,type,options});
+ $('questionBuilder').append(wrap);refreshQuestionOrder();
+}
+function refreshQuestionOrder(){[...$('questionBuilder').children].forEach((el,i)=>{const x=el.querySelector('.question-number');if(x)x.textContent='PERTANYAAN '+(i+1);});}
+function drawQuestion(wrap,data){
+ const type=data.type||'mcq_auto',options=(data.options||[]).slice(),isMcq=type==='mcq_auto'||type==='mcq_manual',isAuto=type==='mcq_auto';
+ wrap.innerHTML='<div class="question-head"><strong class="question-number"></strong><select class="q-type" aria-label="Jenis pertanyaan">'+Object.entries(typeLabels).map(([k,v])=>'<option value="'+k+'" '+(type===k?'selected':'')+'>'+v+'</option>').join('')+'</select><button type="button" class="remove-question">Hapus ×</button></div>'+
+ '<textarea class="q-text" maxlength="3000" placeholder="Tulis pertanyaan di sini…">'+esc(data.text||'')+'</textarea>'+
+ '<div class="q-options-area"></div><div class="q-settings-area"></div><p class="q-hint">'+(isAuto?'Kunci jawaban dan poin dinilai otomatis ketika peserta mengumpulkan jawaban.':type==='mcq_manual'?'Jawaban peserta akan ditampilkan kepada dosen. Tidak ada kunci jawaban maupun poin otomatis.':type==='essay_short'?'Peserta menjawab dengan teks singkat. Dosen memeriksa dan memberi nilai.':'Peserta menjawab dengan uraian panjang. Dosen memeriksa dan memberi nilai.')+'</p>';
+ const optionsArea=wrap.querySelector('.q-options-area'),settings=wrap.querySelector('.q-settings-area');
+ if(isMcq){
+  optionsArea.innerHTML='<div class="q-option-list">'+options.map((o,i)=>'<div class="option-row"><b>'+String.fromCharCode(65+i)+'</b><input class="q-option" maxlength="600" placeholder="Pilihan '+String.fromCharCode(65+i)+'" value="'+esc(o)+'"><button type="button" class="remove-option" data-index="'+i+'" title="Hapus opsi">×</button></div>').join('')+'</div><div class="option-actions"><button type="button" class="button light add-option" '+(options.length>=8?'disabled':'')+'>＋ Tambah opsi</button></div>';
+  if(isAuto){
+   settings.innerHTML='<div class="q-settings"><label>Kunci jawaban<select class="q-correct">'+options.map((o,i)=>'<option value="'+i+'" '+(Number(data.correctIndex||0)===i?'selected':'')+'>Pilihan '+String.fromCharCode(65+i)+'</option>').join('')+'</select></label><label>Poin jika benar<input class="q-points" type="number" min="1" max="100" value="'+esc(data.points??10)+'"></label></div>';
+  }else{
+   settings.innerHTML='<div class="q-settings"><p class="q-hint" style="grid-column:1/-1">Penilaian manual: dosen menentukan skor berdasarkan jawaban peserta pada lembar penilaian.</p></div>';
+  }
+  wrap.querySelectorAll('.q-option').forEach(i=>i.addEventListener('input',()=>{const sel=wrap.querySelector('.q-correct');if(sel){const idx=sel.value;sel.options[idx].text='Pilihan '+String.fromCharCode(65+Number(idx));}}));
+  wrap.querySelector('.add-option').addEventListener('click',()=>{const vals=[...wrap.querySelectorAll('.q-option')].map(x=>x.value);if(vals.length<8){vals.push('');drawQuestion(wrap,{...data,options:vals,correctIndex:Number(wrap.querySelector('.q-correct')?.value??data.correctIndex??0),points:wrap.querySelector('.q-points')?.value??data.points});}});
+  wrap.querySelectorAll('.remove-option').forEach(b=>b.addEventListener('click',()=>{const vals=[...wrap.querySelectorAll('.q-option')].map(x=>x.value);if(vals.length<=2){toast('Pilihan ganda membutuhkan minimal dua opsi.');return;}vals.splice(Number(b.dataset.index),1);drawQuestion(wrap,{...data,options:vals,correctIndex:Math.min(Number(data.correctIndex)||0,vals.length-1),points:data.points});}));
+ }
+ wrap.querySelector('.q-type').addEventListener('change',e=>{
+  const vals=[...wrap.querySelectorAll('.q-option')].map(x=>x.value);
+  drawQuestion(wrap,{...data,type:e.target.value,text:wrap.querySelector('.q-text')?.value||data.text,options:vals.length?vals:['','','',''],correctIndex:Number(wrap.querySelector('.q-correct')?.value??data.correctIndex??0),points:Number(wrap.querySelector('.q-points')?.value??data.points??10)});
+ });
+ wrap.querySelector('.remove-question').addEventListener('click',()=>{wrap.remove();refreshQuestionOrder();});
+}
+$('addQuestion').addEventListener('click',()=>addQuestion());
+function clearExamForm(){
+ $('examForm').reset();$('editExamId').value='';$('examDuration').value=60;$('examPenalty').value='block';$('examPenaltyPoints').value=5;$('examMaxViolations').value=3;$('examBlockMinutes').value=60;
+ $('questionBuilder').innerHTML='';$('examFormTitle').textContent='Buat paket ujian baru';$('saveExamButton').textContent='Simpan paket ujian';feedback('examFeedback','');addQuestion();
+}
+function getExamPayload(){
+ const questions=[...$('questionBuilder').children].map(w=>{
+  const type=w.querySelector('.q-type').value;
+  const base={id:w.dataset.qid,text:w.querySelector('.q-text').value.trim(),type};
+  if(type==='mcq_auto'||type==='mcq_manual'){
+   base.options=[...w.querySelectorAll('.q-option')].map(x=>x.value.trim());
+   if(type==='mcq_auto'){base.correctIndex=Number(w.querySelector('.q-correct').value);base.points=Number(w.querySelector('.q-points').value);}
+  }
+  return base;
+ });
+ return {title:$('examTitle').value.trim(),durationMinutes:Number($('examDuration').value),penaltyMode:$('examPenalty').value,penaltyPoints:Number($('examPenaltyPoints').value),maxViolations:Number($('examMaxViolations').value),blockMinutes:Number($('examBlockMinutes').value),questions};
+}
+$('examForm').addEventListener('submit',async e=>{
+ e.preventDefault();feedback('examFeedback','');const payload=getExamPayload();
+ if(!payload.questions.length){feedback('examFeedback','Tambahkan minimal satu pertanyaan.');return;}
+ for(let i=0;i<payload.questions.length;i++){const q=payload.questions[i];if(!q.text){feedback('examFeedback','Pertanyaan nomor '+(i+1)+' belum diisi.');return;}if(q.type.startsWith('mcq')&&(q.options.length<2||q.options.some(o=>!o))){feedback('examFeedback','Lengkapi semua pilihan pada soal nomor '+(i+1)+'.');return;}if(q.type==='mcq_auto'&&(!q.points||q.points<1)){feedback('examFeedback','Poin soal otomatis harus lebih dari nol.');return;}}
+ $('saveExamButton').disabled=true;
+ try{const id=$('editExamId').value;await api(id?'/api/admin/exams/'+id:'/api/admin/exams',{method:id?'PUT':'POST',body:JSON.stringify(payload)});toast(id?'Paket soal diperbarui.':'Paket ujian berhasil dibuat.');clearExamForm();await loadAll();}
+ catch(err){feedback('examFeedback',err.message);}
+ finally{$('saveExamButton').disabled=false;}
+});
+$('cancelExamEdit').addEventListener('click',clearExamForm);
+function renderExams(){
+ $('examCount').textContent=state.exams.length+' paket';
+ $('examList').innerHTML=state.exams.map(x=>'<article class="list-item"><div><h4>'+esc(x.title)+'</h4><p>'+x.questions.length+' pertanyaan · '+x.durationMinutes+' menit<br>'+x.questions.map(q=>typeLabels[q.type||'mcq_auto']||'Pilihan ganda').filter((v,i,a)=>a.indexOf(v)===i).map(esc).join(' · ')+'</p></div><div class="list-actions"><button class="primary-mini" data-edit-exam="'+x.id+'">Edit</button><button data-delete-exam="'+x.id+'">Hapus</button></div></article>').join('')||'<div class="empty">Belum ada paket ujian. Buat paket pertama Anda.</div>';
+ $('examList').querySelectorAll('[data-edit-exam]').forEach(b=>b.addEventListener('click',()=>{const x=state.exams.find(z=>z.id===Number(b.dataset.editExam));if(!x)return;$('editExamId').value=x.id;$('examTitle').value=x.title;$('examDuration').value=x.durationMinutes;$('examPenalty').value=x.penaltyMode;$('examPenaltyPoints').value=x.penaltyPoints;$('examMaxViolations').value=x.maxViolations;$('examBlockMinutes').value=x.blockMinutes;$('questionBuilder').innerHTML='';x.questions.forEach(q=>addQuestion(q));$('examFormTitle').textContent='Edit paket ujian';$('saveExamButton').textContent='Simpan perubahan';nav('exams');window.scrollTo({top:0,behavior:'smooth'});}));
+ $('examList').querySelectorAll('[data-delete-exam]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('Hapus paket ujian ini? Paket yang telah dipakai room tidak dapat dihapus.'))return;try{await api('/api/admin/exams/'+b.dataset.deleteExam,{method:'DELETE'});await loadAll();toast('Paket ujian dihapus.');}catch(e){toast(e.message);}}));
+}
+clearExamForm();
+
+// Room registration form builder.
+const defaultFields=[{key:'name',label:'Nama lengkap',type:'text',required:true},{key:'nim',label:'NIM',type:'text',required:true},{key:'phone',label:'Nomor WhatsApp',type:'tel',required:true},{key:'email',label:'Alamat email',type:'email',required:true}];
+function addIdentityField(f={}){
+ const id=++state.fieldSeq,row=document.createElement('div');row.className='identity-row';row.dataset.field=id;
+ row.innerHTML='<input class="field-key" placeholder="Kunci (contoh: alamat)" value="'+esc(f.key||('field_'+id))+'" aria-label="Kunci kolom"><input class="field-label" placeholder="Label kolom" value="'+esc(f.label||'')+'" aria-label="Nama kolom"><select class="field-type"><option value="text">Teks singkat</option><option value="email">Email</option><option value="tel">Nomor telepon</option><option value="number">Angka</option><option value="textarea">Teks panjang</option></select><label class="required-check"><input class="field-required" type="checkbox" '+(f.required!==false?'checked':'')+'> Wajib</label><button type="button" class="remove-field">Hapus</button>';
+ row.querySelector('.field-type').value=f.type||'text';
+ row.querySelector('.remove-field').addEventListener('click',()=>{row.remove();if(!$('identityFieldsBuilder').children.length)addIdentityField({key:'name',label:'Nama lengkap',type:'text',required:true});});
+ $('identityFieldsBuilder').append(row);
+}
+function resetFields(){ $('identityFieldsBuilder').innerHTML='';defaultFields.forEach(addIdentityField);}
+$('addIdentityField').addEventListener('click',()=>addIdentityField({key:'field_'+(state.fieldSeq+1),label:'Kolom tambahan',type:'text',required:false}));
+function getFields(){
+ return [...$('identityFieldsBuilder').children].map(row=>({key:row.querySelector('.field-key').value.trim(),label:row.querySelector('.field-label').value.trim(),type:row.querySelector('.field-type').value,required:row.querySelector('.field-required').checked}));
+}
+function renderRoomSelect(){
+ $('roomExam').innerHTML=state.exams.map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join('')||'<option value="">Buat paket ujian terlebih dahulu</option>';
+ $('resultRoomFilter').innerHTML='<option value="">Semua room</option>'+state.rooms.map(r=>'<option value="'+r.id+'">'+esc(r.roomCode)+' · '+esc(r.title)+'</option>').join('');
+}
+function dateInput(d){const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,16);}
+function initRoomForm(){const start=new Date(Date.now()+10*60000);$('roomStarts').value=dateInput(start);$('roomEnds').value=dateInput(new Date(start.getTime()+2*3600000));resetFields();}
+$('roomForm').addEventListener('submit',async e=>{
+ e.preventDefault();feedback('roomFeedback','');
+ const fields=getFields();if(!fields.some(f=>['name','nama','studentName'].includes(f.key))){feedback('roomFeedback','Kolom Nama lengkap wajib ada. Pertahankan kunci kolom name.');return;}
+ const start=new Date($('roomStarts').value),end=new Date($('roomEnds').value);
+ try{
+  const d=await api('/api/admin/rooms',{method:'POST',body:JSON.stringify({title:$('roomTitle').value.trim(),examId:Number($('roomExam').value),roomCode:$('roomCode').value.trim(),startsAt:start.toISOString(),endsAt:end.toISOString(),durationMinutes:Number($('roomDuration').value),formFields:fields})});
+  toast('Room '+d.room.roomCode+' berhasil dibuat.');$('roomTitle').value='';$('roomCode').value='';$('roomForm').reset();initRoomForm();await loadAll();
+  feedback('roomFeedback','Kode room '+d.room.roomCode+' siap dibagikan setelah room dibuka.',false);
+ }catch(err){feedback('roomFeedback',err.message);}
+});
+function renderRooms(){
+ $('roomCount').textContent=state.rooms.length+' room';
+ $('roomList').innerHTML=state.rooms.map(r=>'<article class="list-item"><div><h4>'+esc(r.title)+'</h4><p>'+esc(r.examTitle)+'<br>Kode room: <b>'+esc(r.roomCode)+'</b><br>'+dateLabel(r.startsAt)+' · '+r.durationMinutes+' menit<br>'+r.participantCount+' peserta · '+r.sessionCount+' sesi</p><span class="state '+esc(r.status)+'">'+esc(({scheduled:'Terjadwal',open:'Dibuka',closed:'Ditutup'})[r.status]||r.status)+'</span></div><div class="list-actions"><button class="primary-mini" data-open-room="'+r.id+'" '+(r.status==='open'?'disabled':'')+'>Buka room</button><button data-close-room="'+r.id+'" '+(r.status==='closed'?'disabled':'')+'>Tutup</button><button data-copy-room="'+esc(r.roomCode)+'">Salin kode</button></div></article>').join('')||'<div class="empty">Belum ada room. Buat room dan bagikan kodenya.</div>';
+ $('roomList').querySelectorAll('[data-open-room]').forEach(b=>b.addEventListener('click',()=>setRoomStatus(b.dataset.openRoom,'open')));
+ $('roomList').querySelectorAll('[data-close-room]').forEach(b=>b.addEventListener('click',()=>setRoomStatus(b.dataset.closeRoom,'closed')));
+ $('roomList').querySelectorAll('[data-copy-room]').forEach(b=>b.addEventListener('click',()=>navigator.clipboard?.writeText(b.dataset.copyRoom).then(()=>toast('Kode room disalin.'))));
+}
+async function setRoomStatus(id,status){try{await api('/api/admin/rooms/'+id,{method:'PATCH',body:JSON.stringify({status})});await loadAll();toast(status==='open'?'Room dibuka.':'Room ditutup.');}catch(e){toast(e.message);}}
+function renderParticipants(){
+ const q=($('participantSearch').value||'').toLowerCase();
+ const list=state.participants.filter(p=>(p.studentName+' '+p.studentCode+' '+JSON.stringify(p.identity||{})).toLowerCase().includes(q));
+ $('participantEmpty').classList.toggle('hidden',list.length>0);
+ $('participantTable').innerHTML=list.map(p=>{
+  const id=p.identity||{},phone=id.phone||id.whatsapp||id.no_hp||id.telepon||'—',email=id.email||'';
+  return '<tr><td><strong>'+esc(p.studentName)+'</strong><small>'+esc(email)+'</small></td><td>'+esc(id.nim||p.studentCode)+'</td><td>'+esc(phone)+'</td><td>'+p.roomCount+' room / '+p.sessionCount+' sesi</td><td><span class="state '+(p.active?'completed':'closed')+'">'+(p.active?'Aktif':'Nonaktif')+'</span> <button class="row-action" data-toggle-participant="'+p.id+'">'+(p.active?'Nonaktifkan':'Aktifkan')+'</button></td></tr>';
+ }).join('');
+ $('participantTable').querySelectorAll('[data-toggle-participant]').forEach(b=>b.addEventListener('click',async()=>{const p=state.participants.find(x=>x.id===Number(b.dataset.toggleParticipant));try{await api('/api/admin/participants/'+p.id,{method:'PATCH',body:JSON.stringify({active:!p.active})});await loadAll();}catch(e){toast(e.message);}}));
+}
+async function loadParticipants(){const d=await api('/api/admin/participants');state.participants=d.participants||[];renderParticipants();}
+$('participantSearch').addEventListener('input',renderParticipants);
+
+// Results and lecturer marking.
+function renderResultRoomFilter(){ $('resultRoomFilter').innerHTML='<option value="">Semua room</option>'+state.rooms.map(r=>'<option value="'+r.id+'">'+esc(r.roomCode)+' · '+esc(r.title)+'</option>').join('');}
+async function loadResults(){
+ const qs=new URLSearchParams();if($('resultRoomFilter').value)qs.set('roomId',$('resultRoomFilter').value);if($('resultStatusFilter').value)qs.set('status',$('resultStatusFilter').value);
+ const d=await api('/api/admin/results'+(qs.toString()?'?'+qs.toString():''));state.results=d.results||[];renderResults();
+}
+function getContact(r){
+ const x=r.identity||{};return {phone:x.phone||x.whatsapp||x.no_hp||x.telepon||'',email:x.email||''};
+}
+function resultMessage(r){
+ return 'Hasil ujian '+r.examTitle+'\nNama: '+r.studentName+'\nNIM: '+(r.identity?.nim||r.studentCode)+'\nRoom: '+(r.roomCode||'—')+'\nNilai akhir: '+(r.finalScore==null?'Menunggu penilaian':Number(r.finalScore).toFixed(2))+'\nCatatan: '+(r.feedback||'Tidak ada catatan.')+'\n\nExamGuard';
+}
+function sendLinks(r){
+ const c=getContact(r),msg=resultMessage(r),phone=String(c.phone).replace(/\D/g,'');
+ const wa=phone?'<a class="row-action" target="_blank" rel="noopener" href="https://wa.me/'+encodeURIComponent(phone)+'?text='+encodeURIComponent(msg)+'">WhatsApp</a>':'';
+ const mail=c.email?'<a class="row-action" href="mailto:'+encodeURIComponent(c.email)+'?subject='+encodeURIComponent('Hasil ujian '+r.examTitle)+'&body='+encodeURIComponent(msg)+'">Email</a>':'';
+ return wa+mail;
+}
+function renderResults(){
+ $('resultsEmpty').classList.toggle('hidden',state.results.length>0);
+ $('resultsTable').innerHTML=state.results.map(r=>{
+  const score=r.finalScore==null?'Menunggu dosen':Number(r.finalScore).toFixed(2);
+  return '<tr><td><strong>'+esc(r.studentName)+'</strong><small>'+esc(r.identity?.nim||r.studentCode)+'</small></td><td><strong>'+esc(r.examTitle)+'</strong><small>'+esc(r.roomCode||'—')+'</small></td><td><span class="state '+esc(r.status)+'">'+esc(({completed:'Selesai',terminated:'Dihentikan',suspended:'Ditangguhkan',active:'Aktif'})[r.status]||r.status)+'</span></td><td>'+(r.objectiveScore==null?'—':Number(r.objectiveScore).toFixed(2))+'</td><td><b>'+esc(score)+'</b></td><td><button class="row-action" data-review="'+esc(r.id)+'">Periksa / nilai</button> '+sendLinks(r)+'</td></tr>';
+ }).join('');
+ $('resultsTable').querySelectorAll('[data-review]').forEach(b=>b.addEventListener('click',()=>openReview(b.dataset.review)));
+}
+$('applyResultFilter').addEventListener('click',()=>loadResults().catch(e=>toast(e.message)));
+$('resultRoomFilter').addEventListener('change',()=>loadResults().catch(e=>toast(e.message)));
+$('resultStatusFilter').addEventListener('change',()=>loadResults().catch(e=>toast(e.message)));
+$('closeReview').addEventListener('click',()=>$('reviewPanel').classList.add('hidden'));
+async function openReview(id){
+ try{
+  const d=await api('/api/admin/results/'+encodeURIComponent(id)+'/details');state.review=d;
+  $('reviewTitle').textContent=d.result.studentName+' · '+(d.result.identity?.nim||d.result.studentCode);
+  $('reviewSummary').textContent=d.result.examTitle+' · Room '+(d.result.roomCode||'—')+' · Skor otomatis '+(d.result.objectiveScore==null?'—':Number(d.result.objectiveScore).toFixed(2));
+  $('reviewFeedback').value=d.result.feedback||'';
+  $('reviewQuestions').innerHTML=d.questions.map(q=>{
+   const type=typeLabels[q.type]||q.type;
+   const answer=q.answerDisplay||'Tidak dijawab';
+   if(!q.needsManual){
+    return '<article class="review-question"><h4>'+q.number+'. '+esc(q.text)+'</h4><div class="answer-preview '+(q.hasAnswer?(q.isCorrect?'correct':'wrong'):'')+'">Jawaban peserta: '+esc(answer)+'</div><div class="answer-preview" style="margin-top:7px">Kunci jawaban: '+esc(q.correctAnswer||'—')+' · '+(q.isCorrect?'Benar':'Belum benar')+' · '+q.points+' poin</div></article>';
+   }
+   const stored=(d.result.manualGrades||[]).find(g=>g.questionId===q.id)||{};
+   return '<article class="review-question"><h4>'+q.number+'. '+esc(q.text)+'</h4><p class="muted small">'+esc(type)+' · Perlu dinilai dosen</p><div class="answer-preview">'+esc(answer)+'</div><div class="review-grade"><label>Skor diperoleh<input class="grade-score" data-qid="'+esc(q.id)+'" type="number" min="0" step="0.01" value="'+esc(stored.score??0)+'"></label><label>Skor maksimal<input class="grade-max" data-qid="'+esc(q.id)+'" type="number" min="0.01" step="0.01" value="'+esc(stored.maxPoints??10)+'"></label><label>Catatan soal<textarea class="grade-note" data-qid="'+esc(q.id)+'" rows="2" maxlength="800" placeholder="Komentar dosen…">'+esc(stored.feedback||'')+'</textarea></label></div></article>';
+  }).join('');
+  $('reviewPanel').dataset.sessionId=d.result.id;$('reviewPanel').classList.remove('hidden');$('reviewPanel').scrollIntoView({behavior:'smooth',block:'start'});
+ }catch(e){toast(e.message);}
+}
+$('reviewPanel').addEventListener('submit',async e=>{
+ e.preventDefault();if(!state.review)return;feedback('reviewStatus','');
+ const manual=state.review.questions.filter(q=>q.needsManual);
+ const questionGrades=manual.map(q=>({questionId:q.id,score:Number(document.querySelector('.grade-score[data-qid="'+q.id+'"]')?.value||0),maxPoints:Number(document.querySelector('.grade-max[data-qid="'+q.id+'"]')?.value||10),feedback:document.querySelector('.grade-note[data-qid="'+q.id+'"]')?.value||''}));
+ const payload={feedback:$('reviewFeedback').value};
+ if(manual.length)payload.questionGrades=questionGrades;
+ else payload.score:Number(state.review.result.objectiveScore??0);
+ $('saveReview').disabled=true;
+ try{
+  await api('/api/admin/results/'+encodeURIComponent($('reviewPanel').dataset.sessionId)+'/grade',{method:'POST',body:JSON.stringify(payload)});
+  toast('Penilaian berhasil disimpan.');$('reviewPanel').classList.add('hidden');await loadAll();
+ }catch(err){feedback('reviewStatus',err.message);}
+ finally{$('saveReview').disabled=false;}
+});
+$('exportResults').addEventListener('click',async()=>{
+ try{const response=await fetch(API+'/api/admin/results.csv',{headers:{Authorization:'Bearer '+state.token}});if(!response.ok)throw new Error('Ekspor gagal.');const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='examguard-hasil-ujian.csv';a.click();URL.revokeObjectURL(url);}
+ catch(e){toast(e.message);}
+});
+initRoomForm();checkServer().then(restore);
+})();
