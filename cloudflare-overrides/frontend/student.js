@@ -196,15 +196,17 @@ $('ackViolation').addEventListener('click',()=>{
 });
 async function recordViolation(type,detail){
  if(!state.session||state.ending||state.violationBusy||state.violationOverlayOpen||Date.now()-state.lastViolation<1800)return;
- state.violationBusy=true;
+ state.violationBusy=true;state.violationOverlayOpen=true;state.warningMessage=detail;state.lastViolation=Date.now();
+ showViolationPrompt();
  try{
   const d=await api('/api/sessions/'+state.session.id+'/violations',{method:'POST',body:JSON.stringify({type,detail})});
-  state.session=d.session;state.warningMessage=detail;state.lastViolation=Date.now();updateStrike();
+  state.session=d.session;updateStrike();
   if(d.sanctionApplied){handleStopped();return;}
-  state.violationOverlayOpen=true;
   showViolationPrompt();
- }catch(e){toast('Peringatan tidak dapat disimpan ke server: '+e.message);}
- finally{setTimeout(()=>state.violationBusy=false,900);}
+ }catch(e){
+  state.warningMessage=detail+' Peringatan belum berhasil dicatat ke server karena koneksi terganggu. Hubungi pengawas jika masalah berlanjut.';
+  showViolationPrompt();toast('Peringatan belum tersinkron: '+e.message);
+ }finally{setTimeout(()=>state.violationBusy=false,900);}
 }
 function handleStopped(){
  if(!state.session)return;state.ending=true;state.violationOverlayOpen=false;clearInterval(state.timer);clearInterval(state.heartbeat);
