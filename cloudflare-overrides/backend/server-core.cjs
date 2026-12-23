@@ -95,6 +95,7 @@ ensureColumn('rooms','form_fields_json',"TEXT NOT NULL DEFAULT '[]'");
 ensureColumn('participants','identity_json',"TEXT NOT NULL DEFAULT '{}'");
 ensureColumn('answers','answer_text','TEXT');
 ensureColumn('sessions','manual_grades_json',"TEXT NOT NULL DEFAULT '[]'");
+ensureColumn('sessions','identity_snapshot',"TEXT NOT NULL DEFAULT ''");
 
 // Initial sample exam is retained for administrators to edit; correct answers are never sent to participants.
 const seedQuestions = [
@@ -140,7 +141,7 @@ app.use('/api/', rateLimit({ windowMs: 60_000, limit: 180, standardHeaders: 'dra
 function getExamById(id) { return db.prepare('SELECT * FROM exams WHERE id = ?').get(id); }
 function getExamBySlug(slug) { return db.prepare('SELECT * FROM exams WHERE slug = ?').get(slug); }
 function getSession(id) {
- return db.prepare(`SELECT s.*, p.student_code,p.student_name,p.identity_json,p.blocked_until AS participant_blocked_until,
+ return db.prepare(`SELECT s.*, p.student_code,p.student_name,COALESCE(NULLIF(s.identity_snapshot,''),p.identity_json) AS identity_json,p.blocked_until AS participant_blocked_until,
  e.slug AS exam_slug,e.title AS exam_title,e.duration_minutes,
  r.room_code,r.title AS room_title,
  COALESCE(NULLIF(s.questions_snapshot,''),e.questions_json) AS questions_json,
@@ -151,7 +152,8 @@ function getSession(id) {
  FROM sessions s JOIN participants p ON p.id=s.participant_id JOIN exams e ON e.id=s.exam_id LEFT JOIN rooms r ON r.id=s.room_id WHERE s.id=?`).get(id);
 }
 function sessionView(row) {
- return { id:row.id,studentName:row.student_name,studentCode:row.student_code,status:row.status,violations:row.violations,
+ const identity=safeJson(row.identity_json,'{}');
+ return { id:row.id,studentName:identity.name||identity.nama||row.student_name,studentCode:identity.nim||identity.studentCode||row.student_code,status:row.status,violations:row.violations,
  points:Math.max(0,100-row.points_deducted),penaltyMode:row.penalty_mode,penaltyPoints:row.penalty_points,
  maxViolations:row.max_violations,blockMinutes:row.block_minutes,startedAt:row.started_at,endsAt:row.ends_at,
  blockedUntil:row.block_until||row.participant_blocked_until||0,roomCode:row.room_code||null,roomTitle:row.room_title||null };
@@ -171,9 +173,9 @@ function objectiveScore(row) {
 }
 function getResultRow(sessionId) {
  const row=getSession(sessionId); if (!row) return null;
- const obj=row.score===null?objectiveScore(row):row.score,auto=objectivePoints(row);
+ const obj=row.score===null?objectiveScore(row):row.score,auto=objectivePoints(row),identity=safeJson(row.identity_json,'{}');
  return { id:row.id,examId:row.exam_id,examTitle:row.exam_title,roomId:row.room_id,roomCode:row.room_code,roomTitle:row.room_title,
- studentId:row.participant_id,studentName:row.student_name,studentCode:row.student_code,identity:safeJson(row.identity_json,'{}'),status:row.status,
+ studentId:row.participant_id,studentName:identity.name||identity.nama||row.student_name,studentCode:identity.nim||identity.studentCode||row.student_code,identity,status:row.status,
  startedAt:row.started_at,completedAt:row.completed_at,violations:row.violations,pointsDeducted:row.points_deducted,
  objectiveScore:obj,objectiveEarnedPoints:auto.earned,objectiveMaxPoints:auto.total,manualScore:row.manual_score,finalScore:row.manual_score===null?obj:row.manual_score,
  manualGrades:safeJson(row.manual_grades_json,[]),feedback:row.feedback||'',gradedAt:row.graded_at||null,blockUntil:row.block_until||0 };
@@ -318,8 +320,8 @@ app.post('/api/rooms/:roomCode/start',participantOnly,(req,res)=>{
  }
  const startedAt=now(); const endsAt=Math.min(startedAt+room.duration_minutes*60*1000,room.ends_at);
  const id=crypto.randomUUID();
- db.prepare(`INSERT INTO sessions (id,exam_id,participant_id,room_id,status,started_at,ends_at,last_heartbeat,violations,points_deducted,questions_snapshot,penalty_mode_snapshot,penalty_points_snapshot,max_violations_snapshot,block_minutes_snapshot)
- VALUES (?,?,?,?, 'active',?,?,?,?,0,?,?,?,?,?)`).run(id,room.exam_id,req.participant.id,room.id,startedAt,endsAt,startedAt,0,room.questions_json,room.penalty_mode,room.penalty_points,room.max_violations,room.block_minutes);
+ db.prepare(`INSERT INTO sessions (id,exam_id,participant_id,room_id,status,started_at,ends_at,last_heartbeat,violations,points_deducted,questions_snapshot,penalty_mode_snapshot,penalty_points_snapshot,max_violations_snapshot,block_minutes_snapshot,identity_snapshot)
+ VALUES (?,?,?,?, 'active',?,?,?,?,0,?,?,?,?,?,?)`).run(id,room.exam_id,req.participant.id,room.id,startedAt,endsAt,startedAt,0,room.questions_json,room.penalty_mode,room.penalty_points,room.max_violations,room.block_minutes,req.participant.identity_json||'{}');
  const row=getSession(id);
  res.status(201).json({session:sessionView(row),exam:{id:room.exam_id,title:room.exam_title,durationMinutes:room.duration_minutes,questions:sendQuestions(safeJson(room.questions_json,[]))},answers:{}});
 });
