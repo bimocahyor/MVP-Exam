@@ -162,21 +162,31 @@ async function loadScript(src,globalName){
 }
 function parseImportedText(source){
  const lines=String(source||'').replace(/\r/g,'\n').replace(/\u00a0/g,' ').split('\n').map(x=>x.trim()).filter(Boolean);
- const items=[];let current=null,lastOption=-1;
- const startQuestion=(text)=>{if(current&&(current.text.trim()||current.options.length))items.push(current);current={text:text||'',options:[],correctIndex:null};lastOption=-1;};
+ const items=[];let current=null,lastOption=-1,keySection=false;
+ const startQuestion=(text)=>{if(current&&(current.text.trim()||current.options.length))items.push(current);current={text:text||'',options:[],correctIndex:null};lastOption=-1;keySection=false;};
  for(const line of lines){
   if(/^(?:halaman\s+\d+|page\s+\d+)$/i.test(line))continue;
-  const key=line.match(/^(?:kunci(?:\s+jawaban)?|jawaban(?:\s+benar)?|answer(?:\s+key)?)\s*[:=\-]\s*([a-h])\b/i);
-  if(key&&current){current.correctIndex=key[1].toUpperCase().charCodeAt(0)-65;lastOption=-1;continue;}
+  if(/^(?:kunci\s+jawaban|daftar\s+kunci(?:\s+jawaban)?|answer\s+key)\s*:?\s*$/i.test(line)){keySection=true;lastOption=-1;continue;}
+  if(keySection){
+   const keyRow=line.match(/^(\d{1,3})[.)\s\-:]+([A-H])\s*$/i);
+   if(keyRow){const index=Number(keyRow[1])-1;if(items[index])items[index].correctIndex=keyRow[2].toUpperCase().charCodeAt(0)-65;else if(current&&index===items.length)current.correctIndex=keyRow[2].toUpperCase().charCodeAt(0)-65;continue;}
+   if(/^(?:keterangan|catatan|pembahasan)\b/i.test(line))continue;
+  }
+  const inlineKey=line.match(/^(?:kunci(?:\s+jawaban)?|jawaban(?:\s+benar)?|answer(?:\s+key)?)\s*[:=\-]\s*([a-h])\b/i);
+  if(inlineKey&&current){current.correctIndex=inlineKey[1].toUpperCase().charCodeAt(0)-65;lastOption=-1;continue;}
   const numbered=line.match(/^(?:soal\s*)?(\d{1,3})[.)]\s*(.*)$/i);
-  if(numbered){startQuestion(numbered[2]);continue;}
+  if(numbered){
+   if(keySection){const index=Number(numbered[1])-1,letter=numbered[2].match(/^([A-H])\s*$/i);if(letter){if(items[index])items[index].correctIndex=letter[1].toUpperCase().charCodeAt(0)-65;else if(current&&index===items.length)current.correctIndex=letter[1].toUpperCase().charCodeAt(0)-65;continue;}}
+   startQuestion(numbered[2]);continue;
+  }
   const option=line.match(/^([A-H])[.)\:]\s*(.*)$/i);
-  if(option){
+  if(option&&!keySection){
    if(!current)startQuestion('');
    const index=option[1].toUpperCase().charCodeAt(0)-65;
    current.options[index]=option[2].trim();lastOption=index;continue;
   }
   if(!current)startQuestion(line);
+  else if(keySection){continue;}
   else if(lastOption>=0)current.options[lastOption]=(current.options[lastOption]+' '+line).trim();
   else current.text=(current.text+' '+line).trim();
  }
