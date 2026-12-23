@@ -54,8 +54,9 @@ Worker menyajikan UI dan API pada satu domain:
 - Peserta: `https://examguard-platform.<subdomain-cloudflare>.workers.dev/`
 - Admin: `https://examguard-platform.<subdomain-cloudflare>.workers.dev/admin.html`
 - Health check: `https://examguard-platform.<subdomain-cloudflare>.workers.dev/api/health`
+- Alternatif GitHub Pages: `https://bimocahyor.github.io/MVP-Exam/` dan `https://bimocahyor.github.io/MVP-Exam/admin.html`
 
-Ganti subdomain dengan URL aktual yang dicetak workflow. Alamat GitHub Pages yang lama adalah salinan frontend statis, bukan portal produksi yang terhubung ke backend.
+Ganti subdomain dengan URL aktual yang dicetak workflow. Setelah API dan login admin lolos pemeriksaan, workflow otomatis mengisi alamat API Cloudflare pada konfigurasi GitHub Pages dan menjalankan ulang deployment Pages. Jadi kedua alamat portal dapat menggunakan database backend yang sama.
 
 ## Alur penggunaan admin
 
