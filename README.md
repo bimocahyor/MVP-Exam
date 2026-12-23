@@ -36,7 +36,7 @@ GitHub Pages hanya meng-host frontend. Untuk API:
 1. Buat Web Service/Blueprint baru di Render dari repository ini, lalu gunakan `render.yaml` pada root repository.
 2. Isi environment variables rahasia `EXAM_ACCESS_CODE` dan `ADMIN_KEY`. `FRONTEND_ORIGIN` telah diarahkan ke `https://bimocahyor.github.io`.
 3. Pastikan persistent disk terpasang di `/var/data` agar database SQLite bertahan saat restart/deploy.
-4. Setelah backend aktif, ubah `API_BASE_URL` di `frontend/config.js` dalam paket source menjadi URL backend produksi, lalu perbarui paket source dan commit ulang.
+4. Setelah backend aktif, ubah `API_BASE_URL` pada file root `examguard-config.js` menjadi URL backend produksi, lalu commit. Workflow otomatis menyalin konfigurasi ini ke frontend saat build.
 5. Verifikasi endpoint `/api/health` sebelum membuka ujian untuk peserta.
 
 ## Pengembangan lokal
