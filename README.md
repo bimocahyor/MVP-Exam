@@ -1,6 +1,6 @@
 # ExamGuard — Platform Ujian Daring Dua Peran
 
-ExamGuard memisahkan akses **Admin** dan **Peserta**. Frontend disajikan melalui GitHub Pages, sedangkan autentikasi, soal, room, jawaban, pelanggaran, dan nilai disimpan oleh API Node.js dengan database SQLite pada persistent disk Render.
+ExamGuard memisahkan akses **Admin** dan **Peserta**. Frontend disajikan melalui GitHub Pages, sedangkan autentikasi, soal, room, jawaban, pelanggaran, dan nilai diproses oleh API Node.js. Konfigurasi Render saat ini diarahkan ke paket **Free** tanpa persistent disk; SQLite disimpan pada filesystem sementara.
 
 ## Portal
 
@@ -79,14 +79,14 @@ Jangan menggunakan portal untuk ujian sebelum kedua layanan berjalan dan API sud
 6. Buka room ketika ujian siap. Mahasiswa login dari portal peserta.
 7. Setelah sesi selesai, buka **Hasil & penilaian** untuk memeriksa jawaban, memberi nilai akhir dan catatan, atau mengekspor CSV untuk Google Sheets.
 
-## Pengawasan dan keterbatasan
+## Catatan penting paket gratis\n\nRender Free menidurkan layanan web setelah 15 menit tanpa trafik masuk; permintaan berikutnya dapat membutuhkan sekitar satu menit untuk membangunkan layanan. Filesystem layanan bersifat sementara dan dapat dihapus saat spin down, restart, atau deploy ulang. Karena database ExamGuard saat ini masih SQLite lokal, akun peserta, room, jawaban, dan nilai dapat hilang pada kejadian tersebut. Mode ini hanya cocok untuk demonstrasi dan uji coba teknis, **bukan untuk ujian resmi atau penyimpanan nilai yang harus permanen**. Render Free juga tidak menyediakan persistent disk; database gratis Render Postgres memiliki masa berlaku 30 hari.\n\nPada 23 Desember 2026, upaya pembuatan layanan Free di workspace Render yang terhubung dikembalikan dengan pesan `Payment information is required`. Tidak ada layanan API yang berhasil dibuat. Jangan memilih paket berbayar hanya untuk melewati pesan tersebut.\n\n## Pengawasan dan keterbatasan
 
 Fullscreen, perubahan visibilitas halaman, dan heartbeat merupakan indikator yang dapat dicatat browser, bukan bukti pasti kecurangan. Website biasa tidak dapat mengunci seluruh perangkat, mencegah tombol Home, notifikasi, screenshot, membuka semua aplikasi lain, atau mematikan ponsel. Internet yang terputus juga dapat terlihat seperti browser ditutup. Untuk ujian berisiko tinggi, gunakan Safe Exam Browser pada perangkat yang didukung atau kiosk/MDM institusi, serta siapkan prosedur keberatan dan pemulihan bila terjadi gangguan teknis.
 
 ## Keamanan dan operasional
 
 - Jangan menyimpan password admin, token, atau data rahasia mahasiswa ke repository publik.
-- Gunakan HTTPS, password unik, akses admin terbatas, dan persistent disk yang tidak dihapus.
+- Gunakan HTTPS, password unik, dan akses admin terbatas. Pada konfigurasi Free saat ini, database lokal tidak persisten.
 - Uji login, penugasan room, penyimpanan jawaban, timer, sanksi, penilaian manual, dan ekspor sebelum ujian yang sebenarnya.
 - CSV adalah ekspor manual; sinkronisasi langsung ke Google Sheets melalui OAuth/Google API belum diaktifkan.
 - Jika `API_BASE_URL` kosong atau backend tidak tersedia, portal tidak dapat digunakan sebagai sistem ujian produksi.
