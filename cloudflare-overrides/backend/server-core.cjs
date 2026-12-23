@@ -96,6 +96,13 @@ ensureColumn('participants','identity_json',"TEXT NOT NULL DEFAULT '{}'");
 ensureColumn('answers','answer_text','TEXT');
 ensureColumn('sessions','manual_grades_json',"TEXT NOT NULL DEFAULT '[]'");
 ensureColumn('sessions','identity_snapshot',"TEXT NOT NULL DEFAULT ''");
+ensureColumn('exams','randomize_questions','INTEGER NOT NULL DEFAULT 0');
+ensureColumn('sessions','question_order_json',"TEXT NOT NULL DEFAULT '[]'");
+db.exec(`CREATE TABLE IF NOT EXISTS question_flags (
+ session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+ question_id TEXT NOT NULL, marked INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL,
+ PRIMARY KEY(session_id,question_id)
+);`);
 
 // Initial sample exam is retained for administrators to edit; correct answers are never sent to participants.
 const seedQuestions = [
@@ -158,7 +165,9 @@ function sessionView(row) {
  maxViolations:row.max_violations,blockMinutes:row.block_minutes,startedAt:row.started_at,endsAt:row.ends_at,
  blockedUntil:row.block_until||row.participant_blocked_until||0,roomCode:row.room_code||null,roomTitle:row.room_title||null };
 }
-function sendQuestions(questions) { return (questions||[]).map(q => ({id:q.id,type:q.type||'mcq_auto',text:q.text,options:q.options||[],points:Number(q.points||0),maxLength:q.type==='essay_long'?10000:3000})); }
+function sendQuestions(questions) { return (questions||[]).map(q => ({id:q.id,type:q.type||'mcq_auto',text:q.text,options:q.options||[],points:Number(q.points||0),maxPoints:Number(q.maxPoints||q.points||0),maxLength:q.type==='essay_long'?10000:3000})); }
+function shuffledQuestionOrder(questions,enabled){const ids=(questions||[]).map(q=>q.id);if(!enabled)return ids;for(let i=ids.length-1;i>0;i--){const j=crypto.randomInt(i+1);[ids[i],ids[j]]=[ids[j],ids[i]];}return ids;}
+function orderQuestions(questions,order){const byId=new Map((questions||[]).map(q=>[q.id,q]));const ordered=(order||[]).map(id=>byId.get(id)).filter(Boolean);for(const q of questions||[])if(!ordered.some(x=>x.id===q.id))ordered.push(q);return ordered;}
 function objectivePoints(row) {
  const qs=safeJson(row.questions_json,[]).filter(q => ['mcq_auto','mcq'].includes(q.type||'mcq') && Number.isInteger(Number(q.correctIndex)) && Number(q.points)>0);
  const rows=db.prepare('SELECT question_id,answer_index FROM answers WHERE session_id=?').all(row.id);
@@ -233,7 +242,7 @@ const defaultIdentityFields = [
  {key:'email',label:'Alamat email',type:'email',required:true}
 ];
 function roomByCode(code) {
- return db.prepare(`SELECT r.*,e.title AS exam_title,e.questions_json,e.penalty_mode,e.penalty_points,e.max_violations,e.block_minutes
+ return db.prepare(`SELECT r.*,e.title AS exam_title,e.questions_json,e.penalty_mode,e.penalty_points,e.max_violations,e.block_minutes,e.randomize_questions
  FROM rooms r JOIN exams e ON e.id=r.exam_id WHERE r.room_code=?`).get(cleanText(code,40).toUpperCase());
 }
 function validRoomTime(room) {
@@ -246,7 +255,7 @@ app.get('/api/public/rooms/:roomCode',(req,res)=>{
  const room=roomByCode(req.params.roomCode);
  if(!room)return res.status(404).json({error:'Kode room tidak ditemukan.'});
  const storedFields=safeJson(room.form_fields_json,defaultIdentityFields),fields=storedFields.length?storedFields:defaultIdentityFields;
- res.json({room:{roomCode:room.room_code,title:room.title,examTitle:room.exam_title,status:room.status,startsAt:room.starts_at,endsAt:room.ends_at,durationMinutes:room.duration_minutes},formFields:fields,accessMessage:validRoomTime(room)});
+ res.json({room:{roomCode:room.room_code,title:room.title,examTitle:room.exam_title,status:room.status,startsAt:room.starts_at,endsAt:room.ends_at,durationMinutes:room.duration_minutes,questionCount:safeJson(room.questions_json,[]).length,maxViolations:room.max_violations,penaltyMode:room.penalty_mode,penaltyPoints:room.penalty_points,blockMinutes:room.block_minutes,randomizeQuestions:Boolean(room.randomize_questions)},formFields:fields,accessMessage:validRoomTime(room)});
 });
 app.post('/api/public/rooms/:roomCode/register',(req,res)=>{
  try {
@@ -376,7 +385,7 @@ app.get('/api/admin/overview',adminOnly,(_req,res)=>{
  res.json({participants:count('SELECT COUNT(*) n FROM participants'),activeParticipants:count('SELECT COUNT(*) n FROM participants WHERE active=1'),exams:count('SELECT COUNT(*) n FROM exams'),rooms:count("SELECT COUNT(*) n FROM rooms WHERE status!='closed'"),sessions:count('SELECT COUNT(*) n FROM sessions'),pendingGrading:count("SELECT COUNT(*) n FROM sessions WHERE status IN ('completed','terminated') AND manual_score IS NULL")});
 });
 app.get('/api/admin/exams',adminOnly,(_req,res)=>{
- const rows=db.prepare('SELECT * FROM exams ORDER BY created_at DESC').all();res.json({exams:rows.map(x=>({id:x.id,slug:x.slug,title:x.title,durationMinutes:x.duration_minutes,penaltyMode:x.penalty_mode,penaltyPoints:x.penalty_points,maxViolations:x.max_violations,blockMinutes:x.block_minutes,questions:safeJson(x.questions_json,[]),createdAt:x.created_at}))});
+ const rows=db.prepare('SELECT * FROM exams ORDER BY created_at DESC').all();res.json({exams:rows.map(x=>({id:x.id,slug:x.slug,title:x.title,durationMinutes:x.duration_minutes,penaltyMode:x.penalty_mode,penaltyPoints:x.penalty_points,maxViolations:x.max_violations,blockMinutes:x.block_minutes,randomizeQuestions:Boolean(x.randomize_questions),questions:safeJson(x.questions_json,[]),createdAt:x.created_at}))});
 });
 function validateQuestions(items){
  if(!Array.isArray(items)||items.length<1||items.length>200)throw new Error('Ujian harus memiliki 1 sampai 200 soal.');
@@ -394,19 +403,23 @@ function validateQuestions(items){
     if(!Number.isFinite(points)||points<=0||points>100)throw new Error(`Poin soal nomor ${i+1} harus lebih dari 0 dan maksimal 100.`);
     return {id,type,text,options,correctIndex,points};
    }
-   return {id,type,text,options,correctIndex:null,points:0};
+   const maxPoints=Number(q.maxPoints||q.points||10);
+   if(!Number.isFinite(maxPoints)||maxPoints<=0||maxPoints>100)throw new Error(`Bobot maksimal soal nomor ${i+1} tidak valid.`);
+   return {id,type,text,options,correctIndex:null,points:0,maxPoints};
   }
-  return {id,type,text,options:[],correctIndex:null,points:0};
+  const maxPoints=Number(q.maxPoints||q.points||10);
+  if(!Number.isFinite(maxPoints)||maxPoints<=0||maxPoints>100)throw new Error(`Bobot maksimal soal nomor ${i+1} tidak valid.`);
+  return {id,type,text,options:[],correctIndex:null,points:0,maxPoints};
  });
 }
 app.post('/api/admin/exams',adminOnly,(req,res)=>{
  try{const title=cleanText(req.body.title,140);if(!title)throw new Error('Judul ujian wajib diisi.');const questions=validateQuestions(req.body.questions);const base=makeSlug(req.body.slug||title);let slug=base;let suffix=2;while(getExamBySlug(slug))slug=`${base}-${suffix++}`;
- const result=db.prepare(`INSERT INTO exams(slug,title,access_code,duration_minutes,penalty_mode,penalty_points,max_violations,block_minutes,questions_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`)
- .run(slug,title,'',Math.max(1,Number(req.body.durationMinutes)||30),req.body.penaltyMode==='deduct'?'deduct':'block',Math.max(0,Number(req.body.penaltyPoints)||5),Math.max(1,Number(req.body.maxViolations)||3),Math.max(1,Number(req.body.blockMinutes)||60),JSON.stringify(questions),now());res.status(201).json({exam:{id:result.lastInsertRowid,slug,title,questions}});
+ const result=db.prepare(`INSERT INTO exams(slug,title,access_code,duration_minutes,penalty_mode,penalty_points,max_violations,block_minutes,questions_json,created_at,randomize_questions) VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
+ .run(slug,title,'',Math.max(1,Number(req.body.durationMinutes)||30),req.body.penaltyMode==='deduct'?'deduct':'block',Math.max(0,Number(req.body.penaltyPoints)||5),Math.max(1,Number(req.body.maxViolations)||3),Math.max(1,Number(req.body.blockMinutes)||60),JSON.stringify(questions),now(),req.body.randomizeQuestions?1:0);res.status(201).json({exam:{id:result.lastInsertRowid,slug,title,questions}});
  }catch(e){res.status(400).json({error:e.message});}
 });
 app.put('/api/admin/exams/:id',adminOnly,(req,res)=>{
- try{const old=getExamById(Number(req.params.id));if(!old)return res.status(404).json({error:'Ujian tidak ditemukan.'});const title=cleanText(req.body.title,140)||old.title;const questions=validateQuestions(req.body.questions);db.prepare('UPDATE exams SET title=?,duration_minutes=?,penalty_mode=?,penalty_points=?,max_violations=?,block_minutes=?,questions_json=? WHERE id=?').run(title,Math.max(1,Number(req.body.durationMinutes)||old.duration_minutes),req.body.penaltyMode==='deduct'?'deduct':'block',Math.max(0,Number(req.body.penaltyPoints)||0),Math.max(1,Number(req.body.maxViolations)||3),Math.max(1,Number(req.body.blockMinutes)||60),JSON.stringify(questions),old.id);res.json({updated:true});}catch(e){res.status(400).json({error:e.message});}
+ try{const old=getExamById(Number(req.params.id));if(!old)return res.status(404).json({error:'Ujian tidak ditemukan.'});const title=cleanText(req.body.title,140)||old.title;const questions=validateQuestions(req.body.questions);db.prepare('UPDATE exams SET title=?,duration_minutes=?,penalty_mode=?,penalty_points=?,max_violations=?,block_minutes=?,questions_json=?,randomize_questions=? WHERE id=?').run(title,Math.max(1,Number(req.body.durationMinutes)||old.duration_minutes),req.body.penaltyMode==='deduct'?'deduct':'block',Math.max(0,Number(req.body.penaltyPoints)||0),Math.max(1,Number(req.body.maxViolations)||3),Math.max(1,Number(req.body.blockMinutes)||60),JSON.stringify(questions),req.body.randomizeQuestions?1:0,old.id);res.json({updated:true});}catch(e){res.status(400).json({error:e.message});}
 });
 app.delete('/api/admin/exams/:id',adminOnly,(req,res)=>{const id=Number(req.params.id);const used=db.prepare('SELECT COUNT(*) n FROM rooms WHERE exam_id=?').get(id).n;if(used)return res.status(409).json({error:'Ujian telah digunakan oleh room dan tidak dapat dihapus.'});db.prepare('DELETE FROM exams WHERE id=?').run(id);res.json({deleted:true});});
 
@@ -472,7 +485,7 @@ app.get('/api/admin/results/:id/details',adminOnly,(req,res)=>{
   const a=map.get(q.id),type=q.type||'mcq_auto',isChoice=type==='mcq_auto'||type==='mcq',isAuto=type==='mcq_auto'||type==='mcq';
   return {id:q.id,number:i+1,type,text:q.text,options:q.options||[],correctIndex:isAuto?q.correctIndex:null,correctAnswer:isAuto?(q.options||[])[q.correctIndex]??null:null,
    answerIndex:a&&isChoice?a.answer_index:null,answerText:a?.answer_text||'',answerDisplay:a?(isChoice?(q.options||[])[a.answer_index]??'Jawaban tidak tersedia':a.answer_text||'Tidak dijawab'):'Tidak dijawab',
-   isCorrect:isAuto&&!!a&&a.answer_index===q.correctIndex,points:Number(q.points||0),needsManual:!isAuto,hasAnswer:!!a};
+   isCorrect:isAuto&&!!a&&a.answer_index===q.correctIndex,points:Number(q.points||0),maxPoints:Number(q.maxPoints||q.points||10),needsManual:!isAuto,hasAnswer:!!a};
  });
  res.json({result:getResultRow(row.id),questions});
 });
@@ -485,7 +498,8 @@ app.post('/api/admin/results/:id/grade',adminOnly,(req,res)=>{
   const map=new Map(inputGrades.map(g=>[String(g.questionId),g]));let manualEarned=0,manualPossible=0;const newGrades=[];
   for(const q of questions.filter(q=>!['mcq_auto','mcq'].includes(q.type||'mcq'))){
    const entry=map.get(String(q.id));if(!entry)continue;
-   const maxPoints=Number(entry.maxPoints||10),earned=Number(entry.score);
+   const maxPoints=Number(entry.maxPoints||q.maxPoints||q.points||10),earned=Number(entry.score);
+   if(!entry)return res.status(400).json({error:`Nilai soal nomor ${questions.findIndex(x=>x.id===q.id)+1} belum diberikan.`});
    if(!Number.isFinite(maxPoints)||maxPoints<=0||!Number.isFinite(earned)||earned<0||earned>maxPoints)return res.status(400).json({error:`Nilai soal nomor ${questions.findIndex(x=>x.id===q.id)+1} tidak valid.`});
    manualPossible+=maxPoints;manualEarned+=earned;newGrades.push({questionId:q.id,score:earned,maxPoints,feedback:cleanText(entry.feedback,800)});
   }
