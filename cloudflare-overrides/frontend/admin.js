@@ -194,7 +194,7 @@ function getContact(r){
 function resultMessage(r){
  return 'Hasil ujian '+r.examTitle+'\nNama: '+r.studentName+'\nNIM: '+(r.identity?.nim||r.studentCode)+'\nRoom: '+(r.roomCode||'—')+'\nNilai akhir: '+(r.finalScore==null?'Menunggu penilaian':Number(r.finalScore).toFixed(2))+'\nCatatan: '+(r.feedback||'Tidak ada catatan.')+'\n\nExamGuard';
 }
-function normalizePhone(phone){let digits=String(phone||'').replace(/\\D/g,'');if(digits.startsWith('0'))digits='62'+digits.slice(1);else if(digits.startsWith('8'))digits='62'+digits;return digits;}
+function normalizePhone(phone){let digits=String(phone||'').replace(/\D/g,'');if(digits.startsWith('0'))digits='62'+digits.slice(1);else if(digits.startsWith('8'))digits='62'+digits;return digits;}
 function sendLinks(r){
  const c=getContact(r),msg=resultMessage(r),phone=normalizePhone(c.phone);
  const wa=phone?'<a class="row-action" target="_blank" rel="noopener" href="https://wa.me/'+encodeURIComponent(phone)+'?text='+encodeURIComponent(msg)+'">WhatsApp</a>':'';
