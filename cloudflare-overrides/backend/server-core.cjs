@@ -92,6 +92,9 @@ function ensureColumn(table, column, definition) {
  if (!exists) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
 }
 ensureColumn('rooms','form_fields_json',"TEXT NOT NULL DEFAULT '[]'");
+ensureColumn('rooms','description',"TEXT NOT NULL DEFAULT ''");
+ensureColumn('sessions','room_code_snapshot',"TEXT NOT NULL DEFAULT ''");
+ensureColumn('sessions','room_title_snapshot',"TEXT NOT NULL DEFAULT ''");
 ensureColumn('participants','identity_json',"TEXT NOT NULL DEFAULT '{}'");
 ensureColumn('answers','answer_text','TEXT');
 ensureColumn('sessions','manual_grades_json',"TEXT NOT NULL DEFAULT '[]'");
@@ -150,7 +153,8 @@ function getExamBySlug(slug) { return db.prepare('SELECT * FROM exams WHERE slug
 function getSession(id) {
  return db.prepare(`SELECT s.*, p.student_code,p.student_name,COALESCE(NULLIF(s.identity_snapshot,''),p.identity_json) AS identity_json,p.blocked_until AS participant_blocked_until,
  e.slug AS exam_slug,e.title AS exam_title,e.duration_minutes,
- r.room_code,r.title AS room_title,
+ COALESCE(NULLIF(s.room_code_snapshot,''),r.room_code) AS room_code,
+ COALESCE(NULLIF(s.room_title_snapshot,''),r.title) AS room_title,
  COALESCE(NULLIF(s.questions_snapshot,''),e.questions_json) AS questions_json,
  COALESCE(s.penalty_mode_snapshot,e.penalty_mode) AS penalty_mode,
  COALESCE(s.penalty_points_snapshot,e.penalty_points) AS penalty_points,
@@ -241,21 +245,27 @@ const defaultIdentityFields = [
  {key:'phone',label:'Nomor WhatsApp',type:'tel',required:true},
  {key:'email',label:'Alamat email',type:'email',required:true}
 ];
+function closeExpiredRooms(){
+ const result=db.prepare("UPDATE rooms SET status='closed' WHERE status!='closed' AND ends_at<=?").run(now());
+ return Number(result.changes||0);
+}
 function roomByCode(code) {
+ closeExpiredRooms();
  return db.prepare(`SELECT r.*,e.title AS exam_title,e.questions_json,e.penalty_mode,e.penalty_points,e.max_violations,e.block_minutes,e.randomize_questions
  FROM rooms r JOIN exams e ON e.id=r.exam_id WHERE r.room_code=?`).get(cleanText(code,40).toUpperCase());
 }
 function validRoomTime(room) {
- if(room.status!=='open')return 'Room ujian belum dibuka oleh admin.';
+ if(room.ends_at<=now())return 'Masa berlaku room telah berakhir. Room ditutup otomatis dan kode ini tidak dapat digunakan kembali.';
+ if(room.status==='closed')return 'Room telah ditutup oleh admin dan tidak dapat dibuka kembali.';
  if(now()<room.starts_at)return 'Room ujian belum memasuki waktu mulai.';
- if(now()>room.ends_at)return 'Waktu akses room sudah berakhir.';
+ if(room.status!=='open')return 'Room ujian belum dibuka oleh admin.';
  return '';
 }
 app.get('/api/public/rooms/:roomCode',(req,res)=>{
  const room=roomByCode(req.params.roomCode);
  if(!room)return res.status(404).json({error:'Kode room tidak ditemukan.'});
  const storedFields=safeJson(room.form_fields_json,defaultIdentityFields),fields=storedFields.length?storedFields:defaultIdentityFields;
- res.json({room:{roomCode:room.room_code,title:room.title,examTitle:room.exam_title,status:room.status,startsAt:room.starts_at,endsAt:room.ends_at,durationMinutes:room.duration_minutes,questionCount:safeJson(room.questions_json,[]).length,maxViolations:room.max_violations,penaltyMode:room.penalty_mode,penaltyPoints:room.penalty_points,blockMinutes:room.block_minutes,randomizeQuestions:Boolean(room.randomize_questions)},formFields:fields,accessMessage:validRoomTime(room)});
+ res.json({room:{roomCode:room.room_code,title:room.title,description:room.description||'',examTitle:room.exam_title,status:room.status,startsAt:room.starts_at,endsAt:room.ends_at,durationMinutes:room.duration_minutes,questionCount:safeJson(room.questions_json,[]).length,maxViolations:room.max_violations,penaltyMode:room.penalty_mode,penaltyPoints:room.penalty_points,blockMinutes:room.block_minutes,randomizeQuestions:Boolean(room.randomize_questions)},formFields:fields,accessMessage:validRoomTime(room)});
 });
 app.post('/api/public/rooms/:roomCode/register',(req,res)=>{
  try {
@@ -304,6 +314,7 @@ app.get('/api/student/results',participantOnly,(req,res)=>{
  res.json({results:sessions.map(s=>getResultRow(s.id))});
 });
 app.post('/api/rooms/:roomCode/start',participantOnly,(req,res)=>{
+ closeExpiredRooms();
  if(req.body.acknowledged!==true)return res.status(400).json({error:'Anda harus membaca dan menyetujui peraturan ujian sebelum mulai.'});
  const room=db.prepare(`SELECT r.*,e.title AS exam_title,e.questions_json,e.penalty_mode,e.penalty_points,e.max_violations,e.block_minutes,e.randomize_questions
  FROM rooms r JOIN exams e ON e.id=r.exam_id JOIN room_participants rp ON rp.room_id=r.id
@@ -393,6 +404,7 @@ app.post('/api/sessions/:id/finish',participantOnly,sessionOwner,(req,res)=>{try
 
 // ADMIN: overview, exam bank, roster, rooms, grading, exports.
 app.get('/api/admin/overview',adminOnly,(_req,res)=>{
+ closeExpiredRooms();
  const count=(sql)=>db.prepare(sql).get().n;
  res.json({participants:count('SELECT COUNT(*) n FROM participants'),activeParticipants:count('SELECT COUNT(*) n FROM participants WHERE active=1'),exams:count('SELECT COUNT(*) n FROM exams'),rooms:count("SELECT COUNT(*) n FROM rooms WHERE status!='closed'"),sessions:count('SELECT COUNT(*) n FROM sessions'),pendingGrading:count("SELECT COUNT(*) n FROM sessions WHERE status IN ('completed','terminated') AND manual_score IS NULL")});
 });
@@ -477,8 +489,9 @@ app.delete('/api/admin/participants/:id',adminOnly,(req,res)=>{
  res.json({deleted:true,deletedSessions:sessionIds.length});
 });
 app.get('/api/admin/rooms',adminOnly,(_req,res)=>{
+ closeExpiredRooms();
  const rows=db.prepare(`SELECT r.*,e.title AS exam_title,(SELECT COUNT(*) FROM room_participants rp WHERE rp.room_id=r.id) AS participant_count,(SELECT COUNT(*) FROM sessions s WHERE s.room_id=r.id) AS session_count FROM rooms r JOIN exams e ON e.id=r.exam_id ORDER BY r.created_at DESC`).all();
- res.json({rooms:rows.map(r=>({id:r.id,roomCode:r.room_code,title:r.title,examId:r.exam_id,examTitle:r.exam_title,startsAt:r.starts_at,endsAt:r.ends_at,durationMinutes:r.duration_minutes,status:r.status,participantCount:r.participant_count,sessionCount:r.session_count,formFields:(safeJson(r.form_fields_json,defaultIdentityFields).length?safeJson(r.form_fields_json,defaultIdentityFields):defaultIdentityFields)}))});
+ res.json({rooms:rows.map(r=>({id:r.id,roomCode:r.room_code,title:r.title,description:r.description||'',examId:r.exam_id,examTitle:r.exam_title,startsAt:r.starts_at,endsAt:r.ends_at,durationMinutes:r.duration_minutes,status:r.status,participantCount:r.participant_count,sessionCount:r.session_count,formFields:(safeJson(r.form_fields_json,defaultIdentityFields).length?safeJson(r.form_fields_json,defaultIdentityFields):defaultIdentityFields)}))});
 });
 function validateFormFields(items){
  if(!Array.isArray(items)||items.length<1||items.length>20)throw new Error('Formulir identitas harus memiliki 1 sampai 20 kolom.');
@@ -493,19 +506,42 @@ function validateFormFields(items){
 }
 app.post('/api/admin/rooms',adminOnly,(req,res)=>{
  try{
-  const title=cleanText(req.body.title,140),examId=Number(req.body.examId),exam=getExamById(examId);
+  const title=cleanText(req.body.title,140),description=cleanText(req.body.description,1000),examId=Number(req.body.examId),exam=getExamById(examId);
   if(!title||!exam)throw new Error('Nama room dan paket ujian wajib dipilih.');
   let roomCode=cleanText(req.body.roomCode,24).toUpperCase().replace(/[^A-Z0-9-]/g,'')||crypto.randomBytes(3).toString('hex').toUpperCase();
   if(db.prepare('SELECT id FROM rooms WHERE room_code=?').get(roomCode))throw new Error('Kode room sudah digunakan.');
   const startsAt=req.body.startsAt?new Date(req.body.startsAt).getTime():now(),endsAt=req.body.endsAt?new Date(req.body.endsAt).getTime():startsAt+24*3600000;
   if(!Number.isFinite(startsAt)||!Number.isFinite(endsAt)||endsAt<=startsAt)throw new Error('Waktu mulai dan berakhir room tidak valid.');
   const formFields=validateFormFields(req.body.formFields||defaultIdentityFields);
-  const result=db.prepare('INSERT INTO rooms(room_code,title,exam_id,starts_at,ends_at,duration_minutes,status,created_at,form_fields_json) VALUES(?,?,?,?,?,?,?,?,?)')
-   .run(roomCode,title,examId,startsAt,endsAt,Math.max(1,Number(req.body.durationMinutes)||exam.duration_minutes),'scheduled',now(),JSON.stringify(formFields));
-  res.status(201).json({room:{id:result.lastInsertRowid,roomCode,title,participantCount:0,formFields}});
+  const result=db.prepare('INSERT INTO rooms(room_code,title,description,exam_id,starts_at,ends_at,duration_minutes,status,created_at,form_fields_json) VALUES(?,?,?,?,?,?,?,?,?,?)')
+   .run(roomCode,title,description,examId,startsAt,endsAt,Math.max(1,Number(req.body.durationMinutes)||exam.duration_minutes),'scheduled',now(),JSON.stringify(formFields));
+  res.status(201).json({room:{id:result.lastInsertRowid,roomCode,title,description,participantCount:0,formFields}});
  }catch(e){res.status(400).json({error:e.message});}
 });
-app.patch('/api/admin/rooms/:id',adminOnly,(req,res)=>{const id=Number(req.params.id),room=db.prepare('SELECT * FROM rooms WHERE id=?').get(id);if(!room)return res.status(404).json({error:'Room tidak ditemukan.'});const status=['scheduled','open','closed'].includes(req.body.status)?req.body.status:room.status;db.prepare('UPDATE rooms SET status=? WHERE id=?').run(status,id);res.json({updated:true,status});});
+app.patch('/api/admin/rooms/:id',adminOnly,(req,res)=>{
+ closeExpiredRooms();
+ const id=Number(req.params.id),room=db.prepare('SELECT * FROM rooms WHERE id=?').get(id);
+ if(!room)return res.status(404).json({error:'Room tidak ditemukan.'});
+ if(room.status==='closed'&&req.body.status==='open')return res.status(409).json({error:'Room yang sudah ditutup tidak dapat dibuka kembali.'});
+ if(room.ends_at<=now()&&req.body.status==='open')return res.status(409).json({error:'Masa berlaku room telah berakhir. Room tidak dapat dibuka kembali.'});
+ const status=req.body.status==='closed'?'closed':req.body.status==='open'?'open':room.status;
+ db.prepare('UPDATE rooms SET status=? WHERE id=?').run(status,id);res.json({updated:true,status});
+});
+app.delete('/api/admin/rooms/:id',adminOnly,(req,res)=>{
+ closeExpiredRooms();
+ const id=Number(req.params.id),room=db.prepare('SELECT * FROM rooms WHERE id=?').get(id);
+ if(!room)return res.status(404).json({error:'Room tidak ditemukan.'});
+ if(room.status!=='closed'||room.ends_at>now())return res.status(409).json({error:'Room hanya dapat dihapus setelah kedaluwarsa dan berstatus ditutup.'});
+ const stillActive=db.prepare("SELECT id FROM sessions WHERE room_id=? AND status='active' AND ends_at<=?").all(id,now());
+ for(const session of stillActive){try{completeSession(session.id);}catch(error){console.error(error.message);}}
+ const preservedSessions=db.prepare('SELECT COUNT(*) n FROM sessions WHERE room_id=?').get(id).n;
+ db.transaction(()=>{
+  db.prepare("UPDATE sessions SET room_code_snapshot=CASE WHEN room_code_snapshot='' THEN ? ELSE room_code_snapshot END,room_title_snapshot=CASE WHEN room_title_snapshot='' THEN ? ELSE room_title_snapshot END,room_id=NULL WHERE room_id=?").run(room.room_code,room.title,id);
+  db.prepare('DELETE FROM room_participants WHERE room_id=?').run(id);
+  db.prepare('DELETE FROM rooms WHERE id=?').run(id);
+ })();
+ res.json({deleted:true,preservedSessions});
+});
 app.put('/api/admin/rooms/:id/participants',adminOnly,(req,res)=>{const id=Number(req.params.id);if(!db.prepare('SELECT id FROM rooms WHERE id=?').get(id))return res.status(404).json({error:'Room tidak ditemukan.'});const ids=Array.isArray(req.body.participantIds)?[...new Set(req.body.participantIds.map(Number).filter(Number.isInteger))]:[];const tx=db.transaction(()=>{db.prepare('DELETE FROM room_participants WHERE room_id=?').run(id);const s=db.prepare('INSERT INTO room_participants(room_id,participant_id,assigned_at) VALUES(?,?,?)');ids.forEach(pid=>{if(db.prepare('SELECT id FROM participants WHERE id=? AND active=1').get(pid))s.run(id,pid,now());});});tx();res.json({assigned:db.prepare('SELECT COUNT(*) n FROM room_participants WHERE room_id=?').get(id).n});});
 app.get('/api/admin/results',adminOnly,(req,res)=>{let sql='SELECT id FROM sessions WHERE 1=1',args=[];if(req.query.roomId){sql+=' AND room_id=?';args.push(Number(req.query.roomId));}if(req.query.examId){sql+=' AND exam_id=?';args.push(Number(req.query.examId));}if(req.query.status){sql+=' AND status=?';args.push(cleanText(req.query.status,20));}sql+=' ORDER BY started_at DESC';const rows=db.prepare(sql).all(...args);res.json({results:rows.map(x=>getResultRow(x.id))});});
 app.get('/api/admin/results/:id/details',adminOnly,(req,res)=>{
@@ -552,6 +588,7 @@ app.post('/api/admin/reset-participant',adminOnly,(req,res)=>{const code=cleanTe
 
 // Called from Durable Object alarms so timeout processing survives worker sleep.
 function runMaintenance() {
+ closeExpiredRooms();
  const stale=db.prepare("SELECT id FROM sessions WHERE status='active' AND last_heartbeat<? AND leave_recorded=0").all(now()-HEARTBEAT_TIMEOUT_SECONDS*1000);
  for(const s of stale){try{const r=getSession(s.id);if(r&&r.hidden_at===0)applyViolation(s.id,'heartbeat_timeout',`Heartbeat tidak diterima selama ${HEARTBEAT_TIMEOUT_SECONDS} detik; koneksi atau browser mungkin terputus.`);}catch(e){console.error(e.message);}}
  const expired=db.prepare("SELECT id FROM sessions WHERE status='active' AND ends_at<=?").all(now());for(const s of expired){try{completeSession(s.id);}catch(e){console.error(e.message);}}

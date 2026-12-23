@@ -21,7 +21,7 @@ async function checkHealth(){
  try{await api('/api/health',{headers:{}});setConnection('● Server terhubung',true);}
  catch{setConnection('Server tidak tersedia');}
 }
-function resetRoomView(){state.room=null;state.fields=[];$('roomDetails').classList.add('hidden');$('roomFeedback').textContent='';$('identityFeedback').textContent='';$('identityFields').innerHTML='';}
+function resetRoomView(){state.room=null;state.fields=[];$('roomDetails').classList.add('hidden');$('roomDescription').textContent='';$('roomDescription').classList.add('hidden');$('roomFeedback').textContent='';$('identityFeedback').textContent='';$('identityFields').innerHTML='';}
 function renderIdentityFields(){
  $('identityFields').innerHTML=state.fields.map((f,i)=>{
   const id='identity_'+f.key,wide=f.type==='textarea';
@@ -37,6 +37,7 @@ async function lookupRoom(code){
  sessionStorage.setItem(ROOM_KEY,state.roomCode);
  $('roomTitle').textContent=d.room.title;
  $('roomMeta').textContent=d.room.examTitle+' · '+d.room.durationMinutes+' menit · '+new Date(d.room.startsAt).toLocaleString('id-ID');
+ $('roomDescription').textContent=d.room.description||'';$('roomDescription').classList.toggle('hidden',!d.room.description);
  $('roomAccessMessage').textContent=d.accessMessage||'Room tersedia. Silakan isi identitas.';
  $('roomAccessMessage').style.color=d.accessMessage?'#bf4d58':'#168568';
  $('roomDetails').classList.remove('hidden');renderIdentityFields();
@@ -288,8 +289,15 @@ document.addEventListener('visibilitychange',()=>{
  else if(state.violationOverlayOpen)showViolationPrompt();
 });
 window.addEventListener('blur',()=>{if(state.session&&!state.ending&&!state.violationOverlayOpen&&document.visibilityState==='visible')recordViolation('window_blur','Jendela ujian kehilangan fokus.');});
-['copy','cut','paste','contextmenu'].forEach(type=>document.addEventListener(type,e=>{if(state.session&&!state.ending){e.preventDefault();recordViolation('clipboard_'+type,'Aktivitas '+type+' pada halaman ujian.');}}));
-document.addEventListener('keydown',e=>{if(!state.session||state.ending)return;const key=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&['c','v','x','p','s'].includes(key)){e.preventDefault();recordViolation('keyboard_shortcut','Kombinasi keyboard '+key+' pada halaman ujian.');}});
+['copy','cut','paste','contextmenu'].forEach(type=>document.addEventListener(type,e=>{if(state.session&&!state.ending){e.preventDefault();e.stopImmediatePropagation();recordViolation('clipboard_'+type,'Aktivitas '+type+' pada halaman ujian.');}},true));
+document.addEventListener('selectstart',e=>{if(!state.session||state.ending)return;if(e.target?.closest?.('input,textarea,[contenteditable="true"]'))return;e.preventDefault();recordViolation('text_selection','Peserta mencoba menyeleksi teks soal.');},true);
+document.addEventListener('dragstart',e=>{if(!state.session||state.ending)return;e.preventDefault();recordViolation('drag_attempt','Peserta mencoba menarik atau menyalin elemen halaman ujian.');},true);
+document.addEventListener('keydown',e=>{
+ if(!state.session||state.ending)return;
+ const key=String(e.key||'').toLowerCase(),modifier=e.ctrlKey||e.metaKey;
+ const blockedShortcut=(modifier&&['a','c','v','x','p','s','u'].includes(key))||(modifier&&e.shiftKey&&['i','j','c'].includes(key))||(modifier&&key==='insert')||(e.shiftKey&&key==='insert')||key==='f12';
+ if(blockedShortcut){e.preventDefault();e.stopImmediatePropagation();recordViolation('keyboard_shortcut','Kombinasi keyboard yang dibatasi terdeteksi pada halaman ujian.');}
+},true);
 window.addEventListener('pagehide',()=>{if(state.session&&!state.ending&&state.token){fetch(API+'/api/sessions/'+state.session.id+'/leave',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+state.token},body:JSON.stringify({type:'page_exit',detail:'Peserta meninggalkan halaman ujian.'}),keepalive:true}).catch(()=>{});}});
 async function restoreSession(){
  if(!state.token||!state.roomCode)return;

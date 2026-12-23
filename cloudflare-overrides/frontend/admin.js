@@ -70,6 +70,16 @@ function readQuestion(wrap){
  const correct=wrap.querySelector('.q-correct')?.value??'';
  return {id:wrap.dataset.qid,text:wrap.querySelector('.q-text').value,type,options:opts,correctIndex:correct===''?null:Number(correct),points:Number(wrap.querySelector('.q-points')?.value||0),maxPoints:Number(wrap.querySelector('.q-maxpoints')?.value||wrap.querySelector('.q-points')?.value||10)};
 }
+function setActiveQuestion(active){
+ [...$('questionBuilder').children].forEach(card=>{
+  const collapsed=card!==active;card.classList.toggle('is-collapsed',collapsed);
+  const toggle=card.querySelector('.collapse-question');if(toggle)toggle.textContent=collapsed?'Buka':'Ringkas';
+ });
+}
+function updateQuestionPreview(wrap){
+ const preview=wrap.querySelector('.question-preview'),input=wrap.querySelector('.q-text');
+ if(preview&&input)preview.textContent=input.value.trim().replace(/\\s+/g,' ').slice(0,150)||'Pertanyaan belum diisi';
+}
 function createQuestionNode(data={}){
  const wrap=document.createElement('article');wrap.className='question-block';wrap.dataset.qid=data.id||('q-'+crypto.randomUUID());
  const type=data.type==='mcq'?'mcq_auto':(data.type||'mcq_auto');
@@ -78,7 +88,7 @@ function createQuestionNode(data={}){
  return wrap;
 }
 function addQuestion(data={},settings={}){
- const wrap=createQuestionNode(data);$('questionBuilder').append(wrap);refreshQuestionOrder();
+ const wrap=createQuestionNode(data);$('questionBuilder').append(wrap);refreshQuestionOrder();setActiveQuestion(wrap);
  if(!settings.skipDistribute&&$('autoDistributePoints')?.checked)distributePoints();
  else updatePointsSummary();
  return wrap;
@@ -86,16 +96,17 @@ function addQuestion(data={},settings={}){
 function refreshQuestionOrder(){[...$('questionBuilder').children].forEach((el,i)=>{const x=el.querySelector('.question-number');if(x)x.textContent='PERTANYAAN '+(i+1);});}
 function duplicateQuestion(wrap){
  const data=readQuestion(wrap);data.id='q-'+crypto.randomUUID();
- const clone=createQuestionNode(data);wrap.insertAdjacentElement('afterend',clone);refreshQuestionOrder();
+ const clone=createQuestionNode(data);wrap.insertAdjacentElement('afterend',clone);refreshQuestionOrder();setActiveQuestion(clone);
  $('autoDistributePoints').checked=false;updatePointsSummary();
  toast('Pertanyaan diduplikat dengan pilihan, kunci, jenis, dan bobot yang sama. Pembagian poin otomatis dimatikan agar bobot duplikat tetap sama.');
 }
 function drawQuestion(wrap,data){
  const type=data.type||'mcq_auto',options=(data.options||[]).slice(),isMcq=type==='mcq_auto'||type==='mcq_manual',isAuto=type==='mcq_auto';
  const currentPoint=Number(data.points??data.maxPoints??10);
- wrap.innerHTML='<div class="question-head"><strong class="question-number"></strong><select class="q-type" aria-label="Jenis pertanyaan">'+Object.entries(typeLabels).map(([k,v])=>'<option value="'+k+'" '+(type===k?'selected':'')+'>'+v+'</option>').join('')+'</select><button type="button" class="button light duplicate-question">Duplikat</button><button type="button" class="remove-question">Hapus ×</button></div>'+
+ wrap.innerHTML='<div class="question-head"><strong class="question-number"></strong><select class="q-type" aria-label="Jenis pertanyaan">'+Object.entries(typeLabels).map(([k,v])=>'<option value="'+k+'" '+(type===k?'selected':'')+'>'+v+'</option>').join('')+'</select><span class="question-preview"></span><button type="button" class="button light collapse-question">Ringkas</button><button type="button" class="button light duplicate-question">Duplikat</button><button type="button" class="remove-question">Hapus ×</button></div>'+
  '<textarea class="q-text" maxlength="3000" placeholder="Tulis pertanyaan di sini…">'+esc(data.text||'')+'</textarea>'+
  '<div class="q-options-area"></div><div class="q-settings-area"></div><p class="q-hint">'+(isAuto?'Pilih kunci jawaban. Jika benar peserta memperoleh poin yang ditentukan; jika salah atau kosong memperoleh 0.':type==='mcq_manual'?'Tidak ada kunci otomatis. Dosen memeriksa pilihan peserta dan menentukan nilainya.':type==='essay_short'?'Peserta menjawab dengan teks singkat. Dosen memeriksa dan memberi nilai.':'Peserta menjawab dengan uraian panjang. Dosen memeriksa dan memberi nilai.')+'</p>';
+ updateQuestionPreview(wrap);
  const optionsArea=wrap.querySelector('.q-options-area'),settings=wrap.querySelector('.q-settings-area');
  if(isMcq){
   optionsArea.innerHTML='<div class="q-option-list">'+options.map((o,i)=>'<div class="option-row"><b>'+String.fromCharCode(65+i)+'</b><input class="q-option" maxlength="600" placeholder="Pilihan '+String.fromCharCode(65+i)+'" value="'+esc(o)+'"><button type="button" class="remove-option" data-index="'+i+'" title="Hapus opsi">×</button></div>').join('')+'</div><div class="option-actions"><button type="button" class="button light add-option" '+(options.length>=8?'disabled':'')+'>＋ Tambah opsi</button></div>';
@@ -111,13 +122,21 @@ function drawQuestion(wrap,data){
   settings.innerHTML='<div class="q-settings"><label>Bobot maksimal untuk dosen<input class="q-maxpoints" type="number" min="0.01" max="1000" step="0.01" value="'+esc(data.maxPoints??currentPoint)+'"></label><p class="q-hint">Dosen akan menentukan nilai sampai bobot maksimal ini.</p></div>';
  }
  wrap.querySelector('.q-type').addEventListener('change',e=>{
-  const current=readQuestion(wrap);drawQuestion(wrap,{...current,type:e.target.value});
+  const current=readQuestion(wrap),wasCollapsed=wrap.classList.contains('is-collapsed');drawQuestion(wrap,{...current,type:e.target.value});
+  if(!wasCollapsed)setActiveQuestion(wrap);
   if($('autoDistributePoints').checked)distributePoints();
  });
+ wrap.querySelector('.q-text').addEventListener('input',()=>updateQuestionPreview(wrap));
+ wrap.querySelector('.collapse-question').addEventListener('click',e=>{e.stopPropagation();setActiveQuestion(wrap.classList.contains('is-collapsed')?wrap:null);});
  wrap.querySelector('.duplicate-question').addEventListener('click',()=>duplicateQuestion(wrap));
  wrap.querySelectorAll('.q-points,.q-maxpoints').forEach(field=>field.addEventListener('input',()=>{if($('autoDistributePoints').checked)$('autoDistributePoints').checked=false;updatePointsSummary();}));
- wrap.querySelector('.remove-question').addEventListener('click',()=>{wrap.remove();refreshQuestionOrder();if($('autoDistributePoints').checked)distributePoints();else updatePointsSummary();});
+ wrap.querySelector('.remove-question').addEventListener('click',()=>{const wasActive=!wrap.classList.contains('is-collapsed');wrap.remove();refreshQuestionOrder();if(wasActive){const remaining=[...$('questionBuilder').children];setActiveQuestion(remaining[remaining.length-1]||null);}if($('autoDistributePoints').checked)distributePoints();else updatePointsSummary();});
 }
+$('questionBuilder').addEventListener('click',e=>{
+ const card=e.target.closest('.question-block');if(!card||!card.classList.contains('is-collapsed'))return;
+ if(e.target.closest('.question-head button,.question-head select'))return;
+ setActiveQuestion(card);
+});
 function updatePointsSummary(){
  if(!$('pointsSummary'))return;
  const total=[...$('questionBuilder').children].reduce((sum,w)=>{const q=readQuestion(w);return sum+(q.type==='mcq_auto'?q.points:q.maxPoints);},0);
@@ -236,10 +255,10 @@ $('examForm').addEventListener('submit',async e=>{
  for(let i=0;i<payload.questions.length;i++){const q=payload.questions[i];if(!q.text){feedback('examFeedback','Pertanyaan nomor '+(i+1)+' belum diisi.');return;}if(q.type.startsWith('mcq')&&(q.options.length<2||q.options.some(o=>!o))){feedback('examFeedback','Lengkapi semua pilihan pada soal nomor '+(i+1)+'.');return;}if(q.type==='mcq_auto'&&(q.correctIndex===null||q.correctIndex===undefined||!q.points||q.points<1)){feedback('examFeedback','Pilih kunci jawaban dan isi poin untuk soal otomatis.');return;}if(q.type!=='mcq_auto'&&(!q.maxPoints||q.maxPoints<=0)){feedback('examFeedback','Isi bobot maksimal pada soal manual/esai nomor '+(i+1)+'.');return;}}
  const actualTotal=payload.questions.reduce((sum,q)=>sum+(q.type==='mcq_auto'?q.points:q.maxPoints),0),targetTotal=Number($('examTotalPoints').value)||100;
  if(Math.abs(actualTotal-targetTotal)>0.001){feedback('examFeedback','Total bobot saat ini '+actualTotal+' poin, sedangkan target '+targetTotal+' poin. Klik “Bagi poin ke semua soal” atau sesuaikan bobot secara manual.');return;}
- $('saveExamButton').disabled=true;
+ $('saveExamButton').disabled=true;$('saveExamButtonTop').disabled=true;
  try{const id=$('editExamId').value;await api(id?'/api/admin/exams/'+id:'/api/admin/exams',{method:id?'PUT':'POST',body:JSON.stringify(payload)});toast(id?'Paket soal diperbarui.':'Paket ujian berhasil dibuat.');clearExamForm();await loadAll();}
  catch(err){feedback('examFeedback',err.message);}
- finally{$('saveExamButton').disabled=false;}
+ finally{$('saveExamButton').disabled=false;$('saveExamButtonTop').disabled=false;}
 });
 $('cancelExamEdit').addEventListener('click',clearExamForm);
 function renderExams(){
@@ -275,17 +294,28 @@ $('roomForm').addEventListener('submit',async e=>{
  const fields=getFields();if(!fields.some(f=>['name','nama','studentName'].includes(f.key))){feedback('roomFeedback','Kolom Nama lengkap wajib ada. Pertahankan kunci kolom name.');return;}
  const start=new Date($('roomStarts').value),end=new Date($('roomEnds').value);
  try{
-  const d=await api('/api/admin/rooms',{method:'POST',body:JSON.stringify({title:$('roomTitle').value.trim(),examId:Number($('roomExam').value),roomCode:$('roomCode').value.trim(),startsAt:start.toISOString(),endsAt:end.toISOString(),durationMinutes:Number($('roomDuration').value),formFields:fields})});
-  toast('Room '+d.room.roomCode+' berhasil dibuat.');$('roomTitle').value='';$('roomCode').value='';$('roomForm').reset();initRoomForm();await loadAll();
+  const d=await api('/api/admin/rooms',{method:'POST',body:JSON.stringify({title:$('roomTitle').value.trim(),description:$('roomDescription').value.trim(),examId:Number($('roomExam').value),roomCode:$('roomCode').value.trim(),startsAt:start.toISOString(),endsAt:end.toISOString(),durationMinutes:Number($('roomDuration').value),formFields:fields})});
+  toast('Room '+d.room.roomCode+' berhasil dibuat.');$('roomTitle').value='';$('roomDescription').value='';$('roomCode').value='';$('roomForm').reset();initRoomForm();await loadAll();
   feedback('roomFeedback','Kode room '+d.room.roomCode+' siap dibagikan setelah room dibuka.',false);
  }catch(err){feedback('roomFeedback',err.message);}
 });
 function renderRooms(){
  $('roomCount').textContent=state.rooms.length+' room';
- $('roomList').innerHTML=state.rooms.map(r=>'<article class="list-item"><div><h4>'+esc(r.title)+'</h4><p>'+esc(r.examTitle)+'<br>Kode room: <b>'+esc(r.roomCode)+'</b><br>'+dateLabel(r.startsAt)+' · '+r.durationMinutes+' menit<br>'+r.participantCount+' peserta · '+r.sessionCount+' sesi</p><span class="state '+esc(r.status)+'">'+esc(({scheduled:'Terjadwal',open:'Dibuka',closed:'Ditutup'})[r.status]||r.status)+'</span></div><div class="list-actions"><button class="primary-mini" data-open-room="'+r.id+'" '+(r.status==='open'?'disabled':'')+'>Buka room</button><button data-close-room="'+r.id+'" '+(r.status==='closed'?'disabled':'')+'>Tutup</button><button data-copy-room="'+esc(r.roomCode)+'">Salin kode</button></div></article>').join('')||'<div class="empty">Belum ada room. Buat room dan bagikan kodenya.</div>';
+ $('roomList').innerHTML=state.rooms.map(r=>{
+  const expired=r.status==='closed'&&Number(r.endsAt)<=Date.now(),statusLabel=expired?'Kedaluwarsa · ditutup':({scheduled:'Terjadwal',open:'Dibuka',closed:'Ditutup'})[r.status]||r.status;
+  const description=r.description?'<br>'+esc(r.description):'';
+  return '<article class="list-item"><div><h4>'+esc(r.title)+'</h4><p>'+esc(r.examTitle)+'<br>Kode room: <b>'+esc(r.roomCode)+'</b><br>'+dateLabel(r.startsAt)+' · '+r.durationMinutes+' menit<br>'+r.participantCount+' peserta · '+r.sessionCount+' sesi'+description+'</p><span class="state '+esc(r.status)+'">'+esc(statusLabel)+'</span></div><div class="list-actions"><button class="primary-mini" data-open-room="'+r.id+'" '+(r.status==='open'||r.status==='closed'?'disabled':'')+'>Buka room</button><button data-close-room="'+r.id+'" '+(r.status==='closed'?'disabled':'')+'>Tutup</button>'+ (expired?'<button class="danger" data-delete-room="'+r.id+'">Hapus permanen</button>':'') +'<button data-copy-room="'+esc(r.roomCode)+'">Salin kode</button></div></article>';
+ }).join('')||'<div class="empty">Belum ada room. Buat room dan bagikan kodenya.</div>';
  $('roomList').querySelectorAll('[data-open-room]').forEach(b=>b.addEventListener('click',()=>setRoomStatus(b.dataset.openRoom,'open')));
  $('roomList').querySelectorAll('[data-close-room]').forEach(b=>b.addEventListener('click',()=>setRoomStatus(b.dataset.closeRoom,'closed')));
  $('roomList').querySelectorAll('[data-copy-room]').forEach(b=>b.addEventListener('click',()=>navigator.clipboard?.writeText(b.dataset.copyRoom).then(()=>toast('Kode room disalin.'))));
+ $('roomList').querySelectorAll('[data-delete-room]').forEach(b=>b.addEventListener('click',async()=>{
+  const room=state.rooms.find(r=>r.id===Number(b.dataset.deleteRoom));if(!room)return;
+  const ok=confirm('Apakah Anda yakin akan menghapus room '+room.roomCode+' ('+room.title+') secara permanen? Kode room tidak dapat digunakan kembali, daftar peserta room akan dilepas, dan data riwayat sesi/hasil ujian akan tetap dipertahankan. Tindakan ini tidak dapat dibatalkan.');
+  if(!ok)return;
+  try{const d=await api('/api/admin/rooms/'+room.id,{method:'DELETE'});await loadAll();toast('Room dihapus. '+d.preservedSessions+' riwayat sesi tetap tersimpan.');}
+  catch(e){toast(e.message);}
+ }));
 }
 async function setRoomStatus(id,status){try{await api('/api/admin/rooms/'+id,{method:'PATCH',body:JSON.stringify({status})});await loadAll();toast(status==='open'?'Room dibuka.':'Room ditutup.');}catch(e){toast(e.message);}}
 function renderParticipants(){

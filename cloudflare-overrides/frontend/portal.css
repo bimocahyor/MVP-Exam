@@ -17,3 +17,8 @@
 #violationModal .modal-card{max-width:460px}
 .final-result .button{margin-top:10px}
 @media(max-width:720px){.prestart-card,.resume-card{margin:15px auto;padding:22px 17px}.prestart-card>.h1,.resume-card h1{font-size:27px}.ready-grid{grid-template-columns:repeat(2,1fr)}.ready-grid strong{font-size:17px}.question-meta{align-items:center;gap:8px}.doubt-button{font-size:10px;padding:6px 8px;white-space:nowrap}.final-result .button{width:100%}}
+
+/* Room description and selection safeguards */
+.room-description{font-size:12px!important;line-height:1.6!important;color:#44546a!important;white-space:pre-wrap;padding:11px 12px;background:#fff;border:1px solid #e3e9f0;border-radius:9px;margin:10px 0 12px!important}
+#examView,#examView *{-webkit-user-select:none;user-select:none}
+#examView input,#examView textarea,#examView [contenteditable="true"]{-webkit-user-select:text;user-select:text}

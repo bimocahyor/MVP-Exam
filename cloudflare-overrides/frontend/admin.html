@@ -48,6 +48,7 @@
     <div class="builder-layout">
       <form id="examForm" class="panel form-panel">
         <div class="panel-title"><div><span class="step-tag">PAKET UJIAN</span><h3 id="examFormTitle">Buat paket ujian baru</h3></div><span class="soft-badge">Draf</span></div>
+        <div class="exam-save-top"><span class="muted small">Simpan kapan saja saat penyusunan soal.</span><button type="submit" id="saveExamButtonTop" class="button primary">Simpan paket ujian</button></div>
         <input type="hidden" id="editExamId">
         <div class="form-grid">
           <label class="span-2">Judul ujian<input id="examTitle" required maxlength="140" placeholder="Contoh: Ujian Tengah Semester Sosiologi"></label>
@@ -81,6 +82,7 @@
         <div class="panel-title"><div><span class="step-tag">PENGATURAN ROOM</span><h3>Buat room baru</h3></div><span class="soft-badge">Peserta mandiri</span></div>
         <div class="form-grid">
           <label class="span-2">Nama room<input id="roomTitle" required placeholder="Contoh: UAS Sosiologi Kelas 3B"></label>
+          <label class="span-2">Deskripsi room <small>Opsional · tampil kepada peserta sebelum mengisi identitas</small><textarea id="roomDescription" rows="3" maxlength="1000" placeholder="Contoh: Dosen pengampu: Prof. Fulan. Ujian akhir semester mata kuliah Sosiologi Modern."></textarea></label>
           <label class="span-2">Paket ujian<select id="roomExam" required></select></label>
           <label>Kode room <small>Kosongkan untuk kode otomatis</small><input id="roomCode" maxlength="24" placeholder="SOS-3B-01"></label>
           <label>Durasi (menit)<input id="roomDuration" type="number" min="1" max="300" value="60"></label>
