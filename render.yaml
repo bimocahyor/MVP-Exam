@@ -4,10 +4,11 @@ services:
     runtime: node
     plan: starter
     buildCommand: |
-      cat source/chunks/*.b64 | tr -d '\n' | base64 --decode > /tmp/examguard-source.zip
-      unzip -q /tmp/examguard-source.zip -d ./examguard-build
-      npm --prefix ./examguard-build/examguard-github-pages/backend install
-    startCommand: node ./examguard-build/examguard-github-pages/backend/server.js
+      mkdir -p .examguard-build
+      cat source/v2/*.b64 | tr -d '\\n' | base64 --decode > /tmp/examguard-v2.zip
+      unzip -q /tmp/examguard-v2.zip -d .examguard-build
+      cd .examguard-build/ExamGuard-Update/backend && npm install
+    startCommand: node .examguard-build/ExamGuard-Update/backend/server.js
     healthCheckPath: /api/health
     disk:
       name: examguard-data
@@ -18,11 +19,13 @@ services:
         value: production
       - key: DB_PATH
         value: /var/data/examguard.sqlite
-      - key: EXAM_ACCESS_CODE
-        sync: false
       - key: FRONTEND_ORIGIN
         value: https://bimocahyor.github.io
-      - key: ADMIN_KEY
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_DISPLAY_NAME
+        value: Administrator
+      - key: ADMIN_PASSWORD
         sync: false
       - key: PENALTY_MODE
         value: block
@@ -33,4 +36,4 @@ services:
       - key: BLOCK_MINUTES
         value: "60"
       - key: HEARTBEAT_TIMEOUT_SECONDS
-        value: "90"
+        value: "120"
