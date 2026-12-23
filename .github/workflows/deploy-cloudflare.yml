@@ -1,0 +1,139 @@
+name: Deploy ExamGuard to Cloudflare
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: examguard-cloudflare-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Rebuild and verify Cloudflare source bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/examguard-cloudflare
+          cat source/examguard-cloudflare/part*.b64 | tr -d '\n' | base64 --decode > /tmp/examguard-cloudflare-v1.tar.gz
+          echo "77f18093bb1c15f3816f668a7f88b07d299e47bec300b1aa5a849454e38526a6  /tmp/examguard-cloudflare-v1.tar.gz" | sha256sum --check
+          tar -xzf /tmp/examguard-cloudflare-v1.tar.gz -C . --exclude=backend/cloudflare-worker.mjs
+          cp cloudflare-overrides/cloudflare-worker.mjs backend/cloudflare-worker.mjs
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Check source syntax and Wrangler configuration
+        run: |
+          set -euo pipefail
+          node --check backend/server-core.cjs
+          node --check backend/durable-sqlite.cjs
+          node --check backend/cloudflare-worker.mjs
+          node --check frontend/student.js
+          node --check frontend/config.js
+          npm run check
+
+      - name: Validate required deployment secrets
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_PASSWORD: ${{ secrets.EXAMGUARD_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::CLOUDFLARE_API_TOKEN is missing"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::CLOUDFLARE_ACCOUNT_ID is missing"; exit 1; }
+          test -n "$ADMIN_PASSWORD" || { echo "::error::EXAMGUARD_ADMIN_PASSWORD is missing"; exit 1; }
+          test "${#ADMIN_PASSWORD}" -ge 10 || { echo "::error::Admin password must be at least 10 characters"; exit 1; }
+
+      - name: Deploy Worker and static portal
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npx wrangler deploy 2>&1 | tee /tmp/examguard-deploy.log
+          WORKER_URL="$(grep -Eo 'https://examguard-platform\.[a-z0-9-]+\.workers\.dev' /tmp/examguard-deploy.log | tail -n 1 || true)"
+          if [ -z "$WORKER_URL" ]; then
+            echo "::error::Could not identify the workers.dev URL from Wrangler output."
+            exit 1
+          fi
+          echo "WORKER_URL=$WORKER_URL" >> "$GITHUB_ENV"
+
+      - name: Set admin password as a Cloudflare secret
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_PASSWORD: ${{ secrets.EXAMGUARD_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$ADMIN_PASSWORD" | npx wrangler secret put ADMIN_PASSWORD
+
+      - name: Verify API health and admin login
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_PASSWORD: ${{ secrets.EXAMGUARD_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 20); do
+            STATUS="$(curl -sS -o /tmp/examguard-health.json -w '%{http_code}' "$WORKER_URL/api/health" || true)"
+            if [ "$STATUS" = "200" ] && python3 -c "import json; assert json.load(open('/tmp/examguard-health.json'))['ok'] is True"; then
+              break
+            fi
+            if [ "$attempt" = "20" ]; then
+              echo "::error::ExamGuard API health check did not pass."
+              cat /tmp/examguard-health.json || true
+              exit 1
+            fi
+            sleep 3
+          done
+
+          python3 - <<'PY' > /tmp/examguard-admin-login.json
+          import json, os
+          print(json.dumps({
+            "role": "admin",
+            "username": "cassruinsgd",
+            "password": os.environ["ADMIN_PASSWORD"]
+          }))
+          PY
+          LOGIN_STATUS="$(curl -sS -o /tmp/examguard-admin-login-response.json -w '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            --data-binary @/tmp/examguard-admin-login.json \
+            "$WORKER_URL/api/auth/login")"
+          if [ "$LOGIN_STATUS" != "200" ]; then
+            echo "::error::Admin login verification failed (HTTP $LOGIN_STATUS). Check EXAMGUARD_ADMIN_PASSWORD secret."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          result=json.load(open('/tmp/examguard-admin-login-response.json'))
+          assert result.get('role') == 'admin'
+          assert result.get('user', {}).get('username') == 'cassruinsgd'
+          assert isinstance(result.get('token'), str) and len(result['token']) > 20
+          print('API health check passed.')
+          print('Admin login check passed for username cassruinsgd.')
+          PY
+
+      - name: Print portal URLs
+        shell: bash
+        run: |
+          echo "Participant portal: $WORKER_URL/"
+          echo "Admin portal: $WORKER_URL/admin.html"
+          echo "API health: $WORKER_URL/api/health"
