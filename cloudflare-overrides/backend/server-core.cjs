@@ -522,9 +522,9 @@ app.post('/api/admin/results/:id/grade',adminOnly,(req,res)=>{
  if(inputGrades){
   const map=new Map(inputGrades.map(g=>[String(g.questionId),g]));let manualEarned=0,manualPossible=0;const newGrades=[];
   for(const q of questions.filter(q=>!['mcq_auto','mcq'].includes(q.type||'mcq'))){
-   const entry=map.get(String(q.id));if(!entry)continue;
-   const maxPoints=Number(entry.maxPoints||q.maxPoints||q.points||10),earned=Number(entry.score);
+   const entry=map.get(String(q.id));
    if(!entry)return res.status(400).json({error:`Nilai soal nomor ${questions.findIndex(x=>x.id===q.id)+1} belum diberikan.`});
+   const maxPoints=Number(entry.maxPoints||q.maxPoints||q.points||10),earned=Number(entry.score);
    if(!Number.isFinite(maxPoints)||maxPoints<=0||!Number.isFinite(earned)||earned<0||earned>maxPoints)return res.status(400).json({error:`Nilai soal nomor ${questions.findIndex(x=>x.id===q.id)+1} tidak valid.`});
    manualPossible+=maxPoints;manualEarned+=earned;newGrades.push({questionId:q.id,score:earned,maxPoints,feedback:cleanText(entry.feedback,800)});
   }
