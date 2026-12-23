@@ -34,47 +34,6 @@ jobs:
           cp cloudflare-overrides/backend/server-core.cjs backend/server-core.cjs
           cp cloudflare-overrides/frontend/* frontend/
 
-      - name: Diagnose API routes and admin bootstrap
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo '--- Backend route declarations and admin seed references ---'
-          grep -nE 'app\\.(get|post|put|patch|delete)|router\\.(get|post|put|patch|delete)|ADMIN_PASSWORD|ADMIN_USERNAME|auth/login' backend/server-core.cjs | head -n 180 || true
-          echo '--- Admin initialization and login handler context ---'
-          sed -n '95,130p;185,225p' backend/server-core.cjs
-          echo '--- COMPLETE BACKEND SECTION A ---'
-          sed -n '1,260p' backend/server-core.cjs
-          echo '--- COMPLETE BACKEND SECTION B ---'
-          sed -n '261,560p' backend/server-core.cjs
-          echo '--- ADMIN FRONTEND SECTION A ---'
-          sed -n '1,260p' frontend/admin.js
-          echo '--- ADMIN FRONTEND SECTION B ---'
-          sed -n '261,560p' frontend/admin.js
-          echo '===B64_SERVER_CORE_START==='
-          base64 -w0 backend/server-core.cjs
-          echo
-          echo '===B64_SERVER_CORE_END==='
-          echo '===B64_ADMIN_JS_START==='
-          base64 -w0 frontend/admin.js
-          echo
-          echo '===B64_ADMIN_JS_END==='
-          echo '===B64_STUDENT_JS_START==='
-          base64 -w0 frontend/student.js
-          echo
-          echo '===B64_STUDENT_JS_END==='
-          echo '===B64_INDEX_HTML_START==='
-          base64 -w0 frontend/index.html
-          echo
-          echo '===B64_INDEX_HTML_END==='
-          echo '===B64_ADMIN_HTML_START==='
-          base64 -w0 frontend/admin.html
-          echo
-          echo '===B64_ADMIN_HTML_END==='
-          echo '--- Admin frontend login API calls ---'
-          grep -nE 'login|auth/' frontend/admin.js | head -n 100 || true
-          echo '--- Participant frontend login API calls ---'
-          grep -nE 'login|auth/' frontend/student.js | head -n 100 || true
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
