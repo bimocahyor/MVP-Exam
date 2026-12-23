@@ -22,16 +22,38 @@
   <small class="privacy-note">Data identitas digunakan untuk administrasi dan hasil ujian pada room ini.</small>
  </div>
 </section>
+<section id="readyView" class="panel prestart-card hidden">
+ <p class="eyebrow">KONFIRMASI SEBELUM UJIAN</p><h1>Siap mulai?</h1><p class="lead">Pastikan Anda memahami informasi dan aturan ujian berikut sebelum masuk ke halaman soal.</p>
+ <div class="ready-title"><span class="step-tag">PAKET UJIAN</span><h2 id="readyExamTitle">—</h2><p id="readyExamSubject" class="muted"></p></div>
+ <div class="ready-grid">
+  <div><small>JUMLAH SOAL</small><strong id="readyQuestionCount">0</strong></div>
+  <div><small>DURASI</small><strong id="readyDuration">0 menit</strong></div>
+  <div><small>BATAS PELANGGARAN</small><strong id="readyViolations">0 kali</strong></div>
+  <div><small>URUTAN SOAL</small><strong id="readyRandomization">Berurutan</strong></div>
+ </div>
+ <div class="ready-warning"><b>Peraturan dan konsekuensi</b><p id="readySanctionText">—</p><p>Keluar dari fullscreen, berpindah halaman, atau kehilangan fokus dapat dicatat sebagai pelanggaran. Jika batas pelanggaran habis, sesi dapat dihentikan atau ditangguhkan sesuai aturan room.</p></div>
+ <label class="acknowledge"><input id="readyAcknowledgement" type="checkbox"> <span>Saya memahami peraturan dan saya memahami konsekuensi/sanksi yang diberikan.</span></label>
+ <button id="startExamButton" class="button primary full" type="button" disabled>Mulai mengerjakan →</button>
+ <p id="readyFeedback" class="feedback"></p>
+</section>
+<section id="resumeView" class="panel resume-card hidden">
+ <span class="shield">!</span><p class="eyebrow">SESI UJIAN DIJEDA</p><h1>Lanjut mengerjakan</h1>
+ <p id="resumeMessage" class="lead">Aktivitas di luar halaman ujian telah dicatat. Baca kembali peringatan dan pastikan Anda siap melanjutkan.</p>
+ <div class="ready-warning"><b>Perhatian</b><p>Jika Anda kembali keluar dari fullscreen atau berpindah dari halaman ujian, pelanggaran berikutnya akan dicatat. Jika batas pelanggaran habis, ujian dapat dihentikan atau ditangguhkan.</p></div>
+ <button id="resumeExamButton" class="button primary full" type="button">Aktifkan fullscreen & lanjut mengerjakan</button>
+ <p id="resumeFeedback" class="feedback"></p>
+</section>
 <section id="examView" class="hidden">
  <div class="exam-heading"><div><p class="eyebrow">UJIAN SEDANG BERLANGSUNG</p><h1 id="examTitle">Ujian</h1><p id="examSub" class="muted"></p></div><div class="timer"><small>SISA WAKTU</small><strong id="timer">00:00</strong></div></div>
  <div class="exam-layout">
-  <section class="panel question-panel"><div class="question-meta"><span id="questionCount">SOAL 1 / 1</span><span id="questionType">PILIHAN GANDA</span></div><div class="progress"><i id="progressBar"></i></div><h2 id="questionText"></h2><div id="answerArea" class="answer-area"></div><div class="answer-status"><span id="savedStatus">Jawaban tersimpan otomatis</span><span id="answeredCount">0 terjawab</span></div><div class="question-navigation"><button id="prevQuestion" class="button light" type="button">← Sebelumnya</button><button id="nextQuestion" class="button primary" type="button">Berikutnya →</button></div></section>
+  <section class="panel question-panel"><div class="question-meta"><span id="questionCount">SOAL 1 / 1</span><span id="questionType">PILIHAN GANDA</span><button id="markDoubt" type="button" class="button doubt-button">⚑ Ragu-ragu</button></div><div class="progress"><i id="progressBar"></i></div><h2 id="questionText"></h2><div id="answerArea" class="answer-area"></div><div class="answer-status"><span id="savedStatus">Jawaban tersimpan otomatis</span><span id="answeredCount">0 terjawab</span></div><div class="question-navigation"><button id="prevQuestion" class="button light" type="button">← Sebelumnya</button><button id="nextQuestion" class="button primary" type="button">Berikutnya →</button></div></section>
   <aside class="panel exam-side"><div class="side-heading"><p class="eyebrow">KONTROL UJIAN</p><b id="participantShortName">Peserta</b></div><div class="strike-label"><span>Indikator pelanggaran</span><b id="strikes">0 / 3</b></div><div class="strike-bars" id="strikeBars"><i></i><i></i><i></i></div><p class="hint">Tetap berada pada halaman ujian dan jangan berpindah aplikasi. Aktivitas yang terdeteksi dapat dicatat sistem.</p><div class="question-index-title"><b>Navigasi soal</b><span id="answeredCounter">0 terjawab</span></div><div class="question-index" id="questionIndex"></div><button id="finishExam" type="button" class="button danger full">Kumpulkan jawaban</button></aside>
  </div>
 </section>
-<section id="resultView" class="panel final-result hidden"><span class="result-mark">✓</span><p class="eyebrow">UJIAN TERKIRIM</p><h1 id="finalTitle">Jawaban berhasil dikumpulkan</h1><p id="finalMessage" class="lead"></p><div class="score-box"><small>SKOR OTOMATIS</small><strong id="finalScore">Menunggu</strong></div><p id="resultNote" class="muted"></p><a class="button light" href="index.html">Kembali ke halaman utama</a></section>
+<section id="resultView" class="panel final-result hidden"><span class="result-mark">✓</span><p class="eyebrow">UJIAN TERKIRIM</p><h1 id="finalTitle">Jawaban berhasil dikumpulkan</h1><p id="finalMessage" class="lead"></p><div class="score-box"><small>POIN OTOMATIS DIPEROLEH</small><strong id="finalScore">Menunggu</strong></div><p id="resultNote" class="muted"></p><button id="downloadResultProof" class="button primary" type="button">↓ Unduh bukti hasil (PNG)</button><p class="muted small">Jika gambar tidak terunduh, Anda dapat menggunakan tangkap layar halaman ini.</p><a class="button light" href="index.html">Kembali ke halaman utama</a></section>
 </main>
 <footer class="footer"><span>© <span id="year"></span> ExamGuard</span><span>Portal peserta · Web-based examination</span></footer>
 <div id="toast" class="toast" role="status"></div>
+<div id="violationModal" class="modal hidden"><div class="modal-card warning-modal"><span class="warning-symbol">!</span><p class="eyebrow">PERINGATAN PELANGGARAN</p><h2>Perhatian, aktivitas Anda tercatat</h2><p id="violationMessage">Anda keluar dari mode fullscreen.</p><div class="violation-count"><span>Pelanggaran tercatat</span><strong id="violationCount">1 / 3</strong></div><button id="ackViolation" type="button" class="button primary full">OK, saya memahami</button></div></div>
 <div id="confirmFinish" class="modal hidden"><div class="modal-card"><span class="shield">?</span><h2>Kumpulkan jawaban?</h2><p>Setelah dikumpulkan, jawaban tidak dapat diubah. Pastikan semua soal telah diperiksa.</p><div class="modal-actions"><button id="cancelFinish" type="button" class="button light">Periksa kembali</button><button id="confirmFinishButton" type="button" class="button primary">Ya, kumpulkan</button></div></div></div>
 </body></html>
