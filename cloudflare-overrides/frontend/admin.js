@@ -266,7 +266,14 @@ function renderExams(){
  $('examCount').textContent=state.exams.length+' paket';
  $('examList').innerHTML=state.exams.map(x=>'<article class="list-item"><div><h4>'+esc(x.title)+'</h4><p>'+x.questions.length+' pertanyaan · '+x.durationMinutes+' menit<br>'+x.questions.map(q=>typeLabels[q.type||'mcq_auto']||'Pilihan ganda').filter((v,i,a)=>a.indexOf(v)===i).map(esc).join(' · ')+'</p></div><div class="list-actions"><button class="primary-mini" data-edit-exam="'+x.id+'">Edit</button><button data-delete-exam="'+x.id+'">Hapus</button></div></article>').join('')||'<div class="empty">Belum ada paket ujian. Buat paket pertama Anda.</div>';
  $('examList').querySelectorAll('[data-edit-exam]').forEach(b=>b.addEventListener('click',()=>{const x=state.exams.find(z=>z.id===Number(b.dataset.editExam));if(!x)return;$('editExamId').value=x.id;$('examTitle').value=x.title;$('examDuration').value=x.durationMinutes;$('examPenalty').value=x.penaltyMode;$('examPenaltyPoints').value=x.penaltyPoints;$('examMaxViolations').value=x.maxViolations;$('examBlockMinutes').value=x.blockMinutes;$('randomizeQuestions').checked=Boolean(x.randomizeQuestions);$('examTotalPoints').value=x.questions.reduce((sum,q)=>sum+Number(q.type==='mcq_auto'?q.points:(q.maxPoints||q.points||10)),0)||100;$('autoDistributePoints').checked=false;$('questionBuilder').innerHTML='';x.questions.forEach(q=>addQuestion(q,{skipDistribute:true}));updatePointsSummary();$('examFormTitle').textContent='Edit paket ujian';$('saveExamButton').textContent='Simpan perubahan';nav('exams');window.scrollTo({top:0,behavior:'smooth'});}));
- $('examList').querySelectorAll('[data-delete-exam]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('Hapus paket ujian ini? Paket yang telah dipakai room tidak dapat dihapus.'))return;try{await api('/api/admin/exams/'+b.dataset.deleteExam,{method:'DELETE'});await loadAll();toast('Paket ujian dihapus.');}catch(e){toast(e.message);}}));
+ $('examList').querySelectorAll('[data-delete-exam]').forEach(b=>b.addEventListener('click',async()=>{
+  const exam=state.exams.find(x=>x.id===Number(b.dataset.deleteExam));if(!exam)return;
+  if(!confirm('Apakah Anda yakin akan menghapus paket ujian “'+exam.title+'” dari Library? Jika paket sudah memiliki riwayat room atau sesi peserta, sistem akan mengarsipkannya dari Library agar nilai dan jawaban lama tetap aman. Paket yang masih dipakai room aktif/terjadwal harus ditutup terlebih dahulu.'))return;
+  try{
+   const result=await api('/api/admin/exams/'+exam.id,{method:'DELETE'});await loadAll();
+   toast(result.archived?'Paket dihapus dari Library. Arsip dan riwayat ujian lama tetap tersimpan.':'Paket ujian berhasil dihapus permanen.');
+  }catch(e){toast(e.message);}
+ }));
 }
 clearExamForm();
 
@@ -303,16 +310,16 @@ $('roomForm').addEventListener('submit',async e=>{
 function renderRooms(){
  $('roomCount').textContent=state.rooms.length+' room';
  $('roomList').innerHTML=state.rooms.map(r=>{
-  const expired=r.status==='closed'&&Number(r.endsAt)<=Date.now(),statusLabel=expired?'Kedaluwarsa · ditutup':({scheduled:'Terjadwal',open:'Dibuka',closed:'Ditutup'})[r.status]||r.status;
+  const expired=Number(r.endsAt)<=Date.now()||r.closeReason==='expired',statusLabel=expired?'Kedaluwarsa · ditutup':r.status==='closed'?'Ditutup manual':({scheduled:'Terjadwal',open:'Dibuka'})[r.status]||r.status;
   const description=r.description?'<br>'+esc(r.description):'';
-  return '<article class="list-item"><div><h4>'+esc(r.title)+'</h4><p>'+esc(r.examTitle)+'<br>Kode room: <b>'+esc(r.roomCode)+'</b><br>'+dateLabel(r.startsAt)+' · '+r.durationMinutes+' menit<br>'+r.participantCount+' peserta · '+r.sessionCount+' sesi'+description+'</p><span class="state '+esc(r.status)+'">'+esc(statusLabel)+'</span></div><div class="list-actions"><button class="primary-mini" data-open-room="'+r.id+'" '+(r.status==='open'||r.status==='closed'?'disabled':'')+'>Buka room</button><button data-close-room="'+r.id+'" '+(r.status==='closed'?'disabled':'')+'>Tutup</button>'+ (expired?'<button class="danger" data-delete-room="'+r.id+'">Hapus permanen</button>':'') +'<button data-copy-room="'+esc(r.roomCode)+'">Salin kode</button></div></article>';
+  return '<article class="list-item"><div><h4>'+esc(r.title)+'</h4><p>'+esc(r.examTitle)+'<br>Kode room: <b>'+esc(r.roomCode)+'</b><br>'+dateLabel(r.startsAt)+' · '+r.durationMinutes+' menit<br>'+r.participantCount+' peserta · '+r.sessionCount+' sesi'+description+'</p><span class="state '+esc(r.status)+'">'+esc(statusLabel)+'</span></div><div class="list-actions"><button class="primary-mini" data-open-room="'+r.id+'" '+(r.status==='open'||expired?'disabled':'')+'>Buka room</button><button data-close-room="'+r.id+'" '+(r.status==='closed'?'disabled':'')+'>Tutup</button>'+ (r.status==='closed'?'<button class="danger" data-delete-room="'+r.id+'">Hapus permanen</button>':'') +'<button data-copy-room="'+esc(r.roomCode)+'">Salin kode</button></div></article>';
  }).join('')||'<div class="empty">Belum ada room. Buat room dan bagikan kodenya.</div>';
  $('roomList').querySelectorAll('[data-open-room]').forEach(b=>b.addEventListener('click',()=>setRoomStatus(b.dataset.openRoom,'open')));
  $('roomList').querySelectorAll('[data-close-room]').forEach(b=>b.addEventListener('click',()=>setRoomStatus(b.dataset.closeRoom,'closed')));
  $('roomList').querySelectorAll('[data-copy-room]').forEach(b=>b.addEventListener('click',()=>navigator.clipboard?.writeText(b.dataset.copyRoom).then(()=>toast('Kode room disalin.'))));
  $('roomList').querySelectorAll('[data-delete-room]').forEach(b=>b.addEventListener('click',async()=>{
   const room=state.rooms.find(r=>r.id===Number(b.dataset.deleteRoom));if(!room)return;
-  const ok=confirm('Apakah Anda yakin akan menghapus room '+room.roomCode+' ('+room.title+') secara permanen? Kode room tidak dapat digunakan kembali, daftar peserta room akan dilepas, dan data riwayat sesi/hasil ujian akan tetap dipertahankan. Tindakan ini tidak dapat dibatalkan.');
+  const ok=confirm('Apakah Anda yakin akan menghapus room '+room.roomCode+' ('+room.title+') secara permanen? Penghapusan dapat dilakukan setelah room ditutup manual atau kedaluwarsa. Kode room tidak dapat digunakan kembali, daftar peserta room akan dilepas, dan riwayat sesi/hasil ujian tetap dipertahankan. Tindakan ini tidak dapat dibatalkan.');
   if(!ok)return;
   try{const d=await api('/api/admin/rooms/'+room.id,{method:'DELETE'});await loadAll();toast('Room dihapus. '+d.preservedSessions+' riwayat sesi tetap tersimpan.');}
   catch(e){toast(e.message);}

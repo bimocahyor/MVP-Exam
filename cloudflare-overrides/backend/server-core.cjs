@@ -93,6 +93,8 @@ function ensureColumn(table, column, definition) {
 }
 ensureColumn('rooms','form_fields_json',"TEXT NOT NULL DEFAULT '[]'");
 ensureColumn('rooms','description',"TEXT NOT NULL DEFAULT ''");
+ensureColumn('rooms','close_reason',"TEXT NOT NULL DEFAULT ''");
+ensureColumn('exams','deleted_at','INTEGER');
 ensureColumn('sessions','room_code_snapshot',"TEXT NOT NULL DEFAULT ''");
 ensureColumn('sessions','room_title_snapshot',"TEXT NOT NULL DEFAULT ''");
 ensureColumn('participants','identity_json',"TEXT NOT NULL DEFAULT '{}'");
@@ -101,6 +103,7 @@ ensureColumn('sessions','manual_grades_json',"TEXT NOT NULL DEFAULT '[]'");
 ensureColumn('sessions','identity_snapshot',"TEXT NOT NULL DEFAULT ''");
 ensureColumn('exams','randomize_questions','INTEGER NOT NULL DEFAULT 0');
 ensureColumn('sessions','question_order_json',"TEXT NOT NULL DEFAULT '[]'");
+db.prepare("UPDATE rooms SET close_reason=CASE WHEN ends_at<=? THEN 'expired' ELSE 'manual' END WHERE status='closed' AND close_reason=''").run(now());
 db.exec(`CREATE TABLE IF NOT EXISTS question_flags (
  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
  question_id TEXT NOT NULL, marked INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL,
@@ -246,17 +249,18 @@ const defaultIdentityFields = [
  {key:'email',label:'Alamat email',type:'email',required:true}
 ];
 function closeExpiredRooms(){
- const result=db.prepare("UPDATE rooms SET status='closed' WHERE status!='closed' AND ends_at<=?").run(now());
+ const result=db.prepare("UPDATE rooms SET status='closed',close_reason='expired' WHERE status!='closed' AND ends_at<=?").run(now());
  return Number(result.changes||0);
 }
 function roomByCode(code) {
  closeExpiredRooms();
- return db.prepare(`SELECT r.*,e.title AS exam_title,e.questions_json,e.penalty_mode,e.penalty_points,e.max_violations,e.block_minutes,e.randomize_questions
+ return db.prepare(`SELECT r.*,e.title AS exam_title,e.deleted_at AS exam_deleted_at,e.questions_json,e.penalty_mode,e.penalty_points,e.max_violations,e.block_minutes,e.randomize_questions
  FROM rooms r JOIN exams e ON e.id=r.exam_id WHERE r.room_code=?`).get(cleanText(code,40).toUpperCase());
 }
 function validRoomTime(room) {
- if(room.ends_at<=now())return 'Masa berlaku room telah berakhir. Room ditutup otomatis dan kode ini tidak dapat digunakan kembali.';
- if(room.status==='closed')return 'Room telah ditutup oleh admin dan tidak dapat dibuka kembali.';
+ if(room.exam_deleted_at)return 'Paket ujian ini sudah diarsipkan dan room tidak lagi menerima peserta.';
+ if(room.ends_at<=now()||room.close_reason==='expired')return 'Masa berlaku room telah berakhir. Room ditutup otomatis dan kode ini tidak dapat digunakan kembali.';
+ if(room.status==='closed')return 'Room sedang ditutup oleh admin. Hubungi dosen/pengelola untuk informasi lebih lanjut.';
  if(now()<room.starts_at)return 'Room ujian belum memasuki waktu mulai.';
  if(room.status!=='open')return 'Room ujian belum dibuka oleh admin.';
  return '';
@@ -316,10 +320,11 @@ app.get('/api/student/results',participantOnly,(req,res)=>{
 app.post('/api/rooms/:roomCode/start',participantOnly,(req,res)=>{
  closeExpiredRooms();
  if(req.body.acknowledged!==true)return res.status(400).json({error:'Anda harus membaca dan menyetujui peraturan ujian sebelum mulai.'});
- const room=db.prepare(`SELECT r.*,e.title AS exam_title,e.questions_json,e.penalty_mode,e.penalty_points,e.max_violations,e.block_minutes,e.randomize_questions
+ const room=db.prepare(`SELECT r.*,e.title AS exam_title,e.deleted_at AS exam_deleted_at,e.questions_json,e.penalty_mode,e.penalty_points,e.max_violations,e.block_minutes,e.randomize_questions
  FROM rooms r JOIN exams e ON e.id=r.exam_id JOIN room_participants rp ON rp.room_id=r.id
  WHERE r.room_code=? AND rp.participant_id=?`).get(cleanText(req.params.roomCode,40).toUpperCase(),req.participant.id);
  if (!room) return res.status(404).json({error:'Room tidak ditemukan atau akun Anda belum dimasukkan ke daftar peserta.'});
+ if (room.exam_deleted_at) return res.status(403).json({error:'Paket ujian telah diarsipkan dan room tidak dapat digunakan.'});
  if (room.status!=='open') return res.status(403).json({error:'Room ujian belum dibuka oleh admin.'});
  if (now()<room.starts_at) return res.status(403).json({error:`Ujian baru dapat dimulai pada ${new Date(room.starts_at).toLocaleString('id-ID')}.`});
  if (now()>room.ends_at) return res.status(403).json({error:'Waktu akses room ujian telah berakhir.'});
@@ -409,7 +414,7 @@ app.get('/api/admin/overview',adminOnly,(_req,res)=>{
  res.json({participants:count('SELECT COUNT(*) n FROM participants'),activeParticipants:count('SELECT COUNT(*) n FROM participants WHERE active=1'),exams:count('SELECT COUNT(*) n FROM exams'),rooms:count("SELECT COUNT(*) n FROM rooms WHERE status!='closed'"),sessions:count('SELECT COUNT(*) n FROM sessions'),pendingGrading:count("SELECT COUNT(*) n FROM sessions WHERE status IN ('completed','terminated') AND manual_score IS NULL")});
 });
 app.get('/api/admin/exams',adminOnly,(_req,res)=>{
- const rows=db.prepare('SELECT * FROM exams ORDER BY created_at DESC').all();res.json({exams:rows.map(x=>({id:x.id,slug:x.slug,title:x.title,durationMinutes:x.duration_minutes,penaltyMode:x.penalty_mode,penaltyPoints:x.penalty_points,maxViolations:x.max_violations,blockMinutes:x.block_minutes,randomizeQuestions:Boolean(x.randomize_questions),questions:safeJson(x.questions_json,[]),createdAt:x.created_at}))});
+ const rows=db.prepare('SELECT * FROM exams WHERE deleted_at IS NULL ORDER BY created_at DESC').all();res.json({exams:rows.map(x=>({id:x.id,slug:x.slug,title:x.title,durationMinutes:x.duration_minutes,penaltyMode:x.penalty_mode,penaltyPoints:x.penalty_points,maxViolations:x.max_violations,blockMinutes:x.block_minutes,randomizeQuestions:Boolean(x.randomize_questions),questions:safeJson(x.questions_json,[]),createdAt:x.created_at}))});
 });
 function validateQuestions(items){
  if(!Array.isArray(items)||items.length<1||items.length>200)throw new Error('Ujian harus memiliki 1 sampai 200 soal.');
@@ -443,9 +448,28 @@ app.post('/api/admin/exams',adminOnly,(req,res)=>{
  }catch(e){res.status(400).json({error:e.message});}
 });
 app.put('/api/admin/exams/:id',adminOnly,(req,res)=>{
- try{const old=getExamById(Number(req.params.id));if(!old)return res.status(404).json({error:'Ujian tidak ditemukan.'});const title=cleanText(req.body.title,140)||old.title;const questions=validateQuestions(req.body.questions);db.prepare('UPDATE exams SET title=?,duration_minutes=?,penalty_mode=?,penalty_points=?,max_violations=?,block_minutes=?,questions_json=?,randomize_questions=? WHERE id=?').run(title,Math.max(1,Number(req.body.durationMinutes)||old.duration_minutes),req.body.penaltyMode==='deduct'?'deduct':'block',Math.max(0,Number(req.body.penaltyPoints)||0),Math.max(1,Number(req.body.maxViolations)||3),Math.max(1,Number(req.body.blockMinutes)||60),JSON.stringify(questions),req.body.randomizeQuestions?1:0,old.id);res.json({updated:true});}catch(e){res.status(400).json({error:e.message});}
+ try{const old=getExamById(Number(req.params.id));if(!old||old.deleted_at)return res.status(404).json({error:'Paket ujian tidak ditemukan atau sudah diarsipkan.'});const title=cleanText(req.body.title,140)||old.title;const questions=validateQuestions(req.body.questions);db.prepare('UPDATE exams SET title=?,duration_minutes=?,penalty_mode=?,penalty_points=?,max_violations=?,block_minutes=?,questions_json=?,randomize_questions=? WHERE id=?').run(title,Math.max(1,Number(req.body.durationMinutes)||old.duration_minutes),req.body.penaltyMode==='deduct'?'deduct':'block',Math.max(0,Number(req.body.penaltyPoints)||0),Math.max(1,Number(req.body.maxViolations)||3),Math.max(1,Number(req.body.blockMinutes)||60),JSON.stringify(questions),req.body.randomizeQuestions?1:0,old.id);res.json({updated:true});}catch(e){res.status(400).json({error:e.message});}
 });
-app.delete('/api/admin/exams/:id',adminOnly,(req,res)=>{const id=Number(req.params.id);const used=db.prepare('SELECT COUNT(*) n FROM rooms WHERE exam_id=?').get(id).n;if(used)return res.status(409).json({error:'Ujian telah digunakan oleh room dan tidak dapat dihapus.'});db.prepare('DELETE FROM exams WHERE id=?').run(id);res.json({deleted:true});});
+app.delete('/api/admin/exams/:id',adminOnly,(req,res)=>{
+ closeExpiredRooms();
+ const id=Number(req.params.id),exam=getExamById(id);
+ if(!exam||exam.deleted_at)return res.status(404).json({error:'Paket ujian tidak ditemukan atau sudah dihapus dari Library.'});
+ const activeRooms=db.prepare("SELECT COUNT(*) n FROM rooms WHERE exam_id=? AND status!='closed'").get(id).n;
+ if(activeRooms)return res.status(409).json({error:'Paket ujian masih digunakan oleh room yang aktif atau terjadwal. Tutup room tersebut terlebih dahulu.'});
+ const roomRefs=db.prepare('SELECT COUNT(*) n FROM rooms WHERE exam_id=?').get(id).n;
+ const sessionRefs=db.prepare('SELECT COUNT(*) n FROM sessions WHERE exam_id=?').get(id).n;
+ try{
+  if(roomRefs||sessionRefs){
+   db.prepare('UPDATE exams SET deleted_at=? WHERE id=?').run(now(),id);
+   return res.json({deleted:true,archived:true,preservedRooms:roomRefs,preservedSessions:sessionRefs});
+  }
+  db.prepare('DELETE FROM exams WHERE id=?').run(id);
+  return res.json({deleted:true,archived:false,preservedRooms:0,preservedSessions:0});
+ }catch(error){
+  console.error('Exam package deletion failed:',error);
+  return res.status(409).json({error:'Paket ujian masih terhubung dengan data lain sehingga tidak dapat dihapus. Riwayat ujian tetap aman; hubungi pengelola jika masalah berlanjut.'});
+ }
+});
 
 app.get('/api/admin/participants',adminOnly,(_req,res)=>{
  const rows=db.prepare(`SELECT p.*, (SELECT COUNT(*) FROM room_participants rp WHERE rp.participant_id=p.id) AS room_count,
@@ -491,7 +515,7 @@ app.delete('/api/admin/participants/:id',adminOnly,(req,res)=>{
 app.get('/api/admin/rooms',adminOnly,(_req,res)=>{
  closeExpiredRooms();
  const rows=db.prepare(`SELECT r.*,e.title AS exam_title,(SELECT COUNT(*) FROM room_participants rp WHERE rp.room_id=r.id) AS participant_count,(SELECT COUNT(*) FROM sessions s WHERE s.room_id=r.id) AS session_count FROM rooms r JOIN exams e ON e.id=r.exam_id ORDER BY r.created_at DESC`).all();
- res.json({rooms:rows.map(r=>({id:r.id,roomCode:r.room_code,title:r.title,description:r.description||'',examId:r.exam_id,examTitle:r.exam_title,startsAt:r.starts_at,endsAt:r.ends_at,durationMinutes:r.duration_minutes,status:r.status,participantCount:r.participant_count,sessionCount:r.session_count,formFields:(safeJson(r.form_fields_json,defaultIdentityFields).length?safeJson(r.form_fields_json,defaultIdentityFields):defaultIdentityFields)}))});
+ res.json({rooms:rows.map(r=>({id:r.id,roomCode:r.room_code,title:r.title,description:r.description||'',examId:r.exam_id,examTitle:r.exam_title,startsAt:r.starts_at,endsAt:r.ends_at,durationMinutes:r.duration_minutes,status:r.status,closeReason:r.close_reason||'',participantCount:r.participant_count,sessionCount:r.session_count,formFields:(safeJson(r.form_fields_json,defaultIdentityFields).length?safeJson(r.form_fields_json,defaultIdentityFields):defaultIdentityFields)}))});
 });
 function validateFormFields(items){
  if(!Array.isArray(items)||items.length<1||items.length>20)throw new Error('Formulir identitas harus memiliki 1 sampai 20 kolom.');
@@ -507,7 +531,7 @@ function validateFormFields(items){
 app.post('/api/admin/rooms',adminOnly,(req,res)=>{
  try{
   const title=cleanText(req.body.title,140),description=cleanText(req.body.description,1000),examId=Number(req.body.examId),exam=getExamById(examId);
-  if(!title||!exam)throw new Error('Nama room dan paket ujian wajib dipilih.');
+  if(!title||!exam||exam.deleted_at)throw new Error('Nama room dan paket ujian aktif wajib dipilih.');
   let roomCode=cleanText(req.body.roomCode,24).toUpperCase().replace(/[^A-Z0-9-]/g,'')||crypto.randomBytes(3).toString('hex').toUpperCase();
   if(db.prepare('SELECT id FROM rooms WHERE room_code=?').get(roomCode))throw new Error('Kode room sudah digunakan.');
   const startsAt=req.body.startsAt?new Date(req.body.startsAt).getTime():now(),endsAt=req.body.endsAt?new Date(req.body.endsAt).getTime():startsAt+24*3600000;
@@ -520,18 +544,26 @@ app.post('/api/admin/rooms',adminOnly,(req,res)=>{
 });
 app.patch('/api/admin/rooms/:id',adminOnly,(req,res)=>{
  closeExpiredRooms();
- const id=Number(req.params.id),room=db.prepare('SELECT * FROM rooms WHERE id=?').get(id);
+ const id=Number(req.params.id),room=db.prepare('SELECT r.*,e.deleted_at AS exam_deleted_at FROM rooms r JOIN exams e ON e.id=r.exam_id WHERE r.id=?').get(id);
  if(!room)return res.status(404).json({error:'Room tidak ditemukan.'});
- if(room.status==='closed'&&req.body.status==='open')return res.status(409).json({error:'Room yang sudah ditutup tidak dapat dibuka kembali.'});
- if(room.ends_at<=now()&&req.body.status==='open')return res.status(409).json({error:'Masa berlaku room telah berakhir. Room tidak dapat dibuka kembali.'});
- const status=req.body.status==='closed'?'closed':req.body.status==='open'?'open':room.status;
- db.prepare('UPDATE rooms SET status=? WHERE id=?').run(status,id);res.json({updated:true,status});
+ const requested=String(req.body.status||'');
+ if(requested==='open'){
+  if(room.ends_at<=now()||room.close_reason==='expired')return res.status(409).json({error:'Masa berlaku room telah berakhir. Room tidak dapat dibuka kembali.'});
+  if(room.exam_deleted_at)return res.status(409).json({error:'Paket ujian telah diarsipkan. Buat room baru menggunakan paket ujian aktif.'});
+  db.prepare("UPDATE rooms SET status='open',close_reason='' WHERE id=?").run(id);
+  return res.json({updated:true,status:'open',closeReason:''});
+ }
+ if(requested==='closed'){
+  db.prepare("UPDATE rooms SET status='closed',close_reason='manual' WHERE id=?").run(id);
+  return res.json({updated:true,status:'closed',closeReason:'manual'});
+ }
+ return res.status(400).json({error:'Status room tidak dikenal.'});
 });
 app.delete('/api/admin/rooms/:id',adminOnly,(req,res)=>{
  closeExpiredRooms();
  const id=Number(req.params.id),room=db.prepare('SELECT * FROM rooms WHERE id=?').get(id);
  if(!room)return res.status(404).json({error:'Room tidak ditemukan.'});
- if(room.status!=='closed'||room.ends_at>now())return res.status(409).json({error:'Room hanya dapat dihapus setelah kedaluwarsa dan berstatus ditutup.'});
+ if(room.status!=='closed')return res.status(409).json({error:'Room hanya dapat dihapus setelah ditutup oleh admin atau kedaluwarsa.'});
  const stillActive=db.prepare("SELECT id FROM sessions WHERE room_id=? AND status='active' AND ends_at<=?").all(id,now());
  for(const session of stillActive){try{completeSession(session.id);}catch(error){console.error(error.message);}}
  const preservedSessions=db.prepare('SELECT COUNT(*) n FROM sessions WHERE room_id=?').get(id).n;

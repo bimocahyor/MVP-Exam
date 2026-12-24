@@ -93,6 +93,7 @@ $('startExamButton').addEventListener('click',async()=>{
 async function startRoom(code){
  const d=await api('/api/rooms/'+encodeURIComponent(code)+'/start',{method:'POST',body:JSON.stringify({acknowledged:true})});
  state.exam=d.exam;state.session=d.session;state.answers=d.answers||{};state.flags=new Set(d.flags||[]);state.index=0;state.ending=false;state.violationOverlayOpen=false;
+ const adminLink=$('studentAdminLink');if(adminLink)adminLink.classList.add('hidden');
  $('examTitle').textContent=state.exam.title;$('examSub').textContent=state.user.name+' · '+(state.user.studentCode||'Peserta')+' · Room '+state.session.roomCode;
  $('participantShortName').textContent=state.user.name;
  updateStrike();renderQuestion();startTimer();startHeartbeat();

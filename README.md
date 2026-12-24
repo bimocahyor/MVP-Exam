@@ -114,3 +114,11 @@ Admin harus menonaktifkan peserta terlebih dahulu. Tombol **Hapus permanen** kem
 ## Bukti hasil peserta
 
 Setelah pengumpulan, peserta dapat mengunduh gambar PNG sebagai bukti pengumpulan dan poin otomatis. Bila browser tidak mendukung pembuatan gambar, halaman hasil dapat ditangkap layar. Jika ada soal esai atau pilihan ganda manual, gambar hanya menunjukkan poin otomatis dan status bahwa nilai akhir masih menunggu penilaian dosen.
+
+
+### Revisi pengelolaan room dan paket ujian
+
+- Room yang ditutup manual dapat dibuka kembali selama belum melewati waktu berakhir. Room yang kedaluwarsa tetap terkunci dan tidak dapat dibuka kembali.
+- Room yang sudah ditutup manual maupun kedaluwarsa dapat dihapus oleh admin setelah konfirmasi; riwayat sesi dan penilaian tetap disimpan.
+- Paket ujian yang belum pernah dipakai dapat dihapus permanen. Paket yang sudah menjadi referensi room/sesi diarsipkan dari Library agar foreign key dan riwayat hasil ujian tetap utuh.
+- Tautan Portal Admin disembunyikan setelah sesi ujian peserta berhasil dimulai.
